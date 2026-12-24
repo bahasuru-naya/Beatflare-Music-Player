@@ -1,0 +1,395 @@
+@import "tailwindcss";
+
+:root {
+  --black: #003049;
+  --white: #f4fbfe;
+  --menu-color: #0077b6;
+  --home-c1-color: #0284b0;
+  --home-c2-color: #00b4d8;
+  --home-c3-color: #48cae4;
+  --home-c4-color: #90e0ef;
+  --player-back-color: #e8f7fc;
+  --settings-back-color: #e8f7fc;
+  --about-back-color: #023e8a;
+  --menu-text-color: #ffffff;
+  --player-text-color: #00263a;
+  --player-tab-back-color: #0077b6;
+  --player-tab-text-color: #ffffff;
+  --player-tab-active-back-color: #003049;
+  --player-tab-active-text-color: #ffffff;
+  --settings-head-text-color: #00263a;
+  --settings-text-color: #00263a;
+  --about-text-color: #f0faff;
+
+  --bf-shell: #d8eff8;
+  --bf-sidebar: #f4fbfe;
+  --bf-surface: #ffffff;
+  --bf-surface-hover: #e5f5fc;
+  --bf-surface-active: #cdebf8;
+  --bf-bar: #00263a;
+  --bf-text: #032539;
+  --bf-text-muted: #3a5c73;
+  --bf-border: rgba(0, 48, 73, 0.13);
+  --bf-accent: #0077b6;
+  --bf-accent-hover: #006194;
+  --bf-accent-text: #ffffff;
+  --bf-track: rgba(0, 48, 73, 0.16);
+  --bf-badge-bg: rgba(0, 119, 182, 0.12);
+  --bf-badge-text: #005b8c;
+  --bf-hero-text: #ffffff;
+  --bf-hero-muted: rgba(255, 255, 255, 0.92);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    width: 100%;    
+    font-family: "Rethink Sans", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background: var(--bf-shell);
+    color: var(--bf-text);
+    transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+      color 0.3s ease;
+  }
+
+  button,
+  a,
+  select,
+  input[type="range"] {
+    outline-color: var(--bf-accent);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth theme surface transitions */
+.bf-theme-transition {
+  transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.3s ease,
+    color 0.3s ease;
+}
+
+.party-active .bf-theme-transition {
+  transition: background-color 0.2s linear, border-color 0.2s linear, color 0.18s linear;
+}
+
+/* Semantic Spotify-style panels */
+.bf-panel {
+  background: var(--bf-surface);
+  color: var(--bf-text);
+  border: 1px solid var(--bf-border);
+}
+
+.bf-sidebar-panel {
+  background: var(--bf-sidebar);
+  color: var(--bf-text);
+  border: 1px solid var(--bf-border);
+}
+
+.bf-subcard {
+  background: var(--bf-surface-hover);
+  color: var(--bf-text);
+  border: 1px solid var(--bf-border);
+}
+
+/* Signature Beatflare organic hero blobs */
+@keyframes bf-blob-rotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bf-blob-rotate-rev {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+.bf-blob-1 {
+  transform-origin: 18px 25px;
+  animation: bf-blob-rotate 24s linear infinite;
+}
+
+.bf-blob-2 {
+  transform-origin: 18px 25px;
+  animation: bf-blob-rotate-rev 18s linear infinite;
+}
+
+.bf-blob-3 {
+  transform-origin: 82px 86px;
+  animation: bf-blob-rotate 28s linear infinite;
+}
+
+.bf-blob-4 {
+  transform-origin: 82px 86px;
+  animation: bf-blob-rotate-rev 21s linear infinite;
+}
+
+/* Vinyl spin */
+@keyframes bf-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.bf-spin {
+  animation: bf-spin 12s linear infinite;
+}
+
+@keyframes bf-loader-wave {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.bf-loader-bar {
+  transform-origin: center;
+  animation: bf-loader-wave 0.8s ease-in-out infinite;
+}
+
+/* Marquee */
+@keyframes bf-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.bf-marquee-track {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: bf-marquee 15s linear infinite;
+}
+
+.bf-marquee-wrapper:hover .bf-marquee-track {
+  animation-play-state: paused;
+}
+
+/* Equalizer micro bars inside playing row */
+@keyframes bf-eq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.bf-eq-bar {
+  transform-origin: bottom;
+  animation: bf-eq-bounce 0.8s ease-in-out infinite;
+}
+
+/* Blink pulse when scrolling to active track */
+@keyframes bf-blink-highlight {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  30%,
+  70% {
+    box-shadow: 0 0 0 3px var(--bf-accent);
+  }
+}
+
+.bf-blink {
+  animation: bf-blink-highlight 0.75s ease-in-out 2;
+}
+
+/* Modern Spotify-style horizontal range slider */
+input[type="range"].bf-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border-radius: 9999px;
+  cursor: pointer;
+  background: transparent;
+  transition: height 0.15s ease;
+}
+
+input[type="range"].bf-range:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+input[type="range"].bf-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 13px;
+  width: 13px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid var(--bf-accent);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+  transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.15s ease;
+}
+
+input[type="range"].bf-range:not(:disabled):hover::-webkit-slider-thumb {
+  transform: scale(1.22);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bf-accent) 26%, transparent);
+}
+
+input[type="range"].bf-range::-moz-range-thumb {
+  height: 13px;
+  width: 13px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: 2px solid var(--bf-accent);
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.35);
+  transition: transform 0.15s ease;
+}
+
+/* Player bar slider (always light on dark transport bar) */
+input[type="range"].bf-bar-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 9999px;
+  cursor: pointer;
+}
+
+input[type="range"].bf-bar-range:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+input[type="range"].bf-bar-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 12px;
+  width: 12px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+  transition: transform 0.15s ease;
+}
+
+input[type="range"].bf-bar-range:not(:disabled):hover::-webkit-slider-thumb {
+  transform: scale(1.28);
+}
+
+input[type="range"].bf-bar-range::-moz-range-thumb {
+  height: 12px;
+  width: 12px;
+  border-radius: 9999px;
+  background: #ffffff;
+  border: none;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.45);
+}
+
+/* Vertical EQ slider */
+input[type="range"].bf-eq-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  writing-mode: vertical-lr;
+  direction: rtl;
+  width: 28px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].bf-eq-slider::-webkit-slider-runnable-track {
+  width: 6px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+input[type="range"].bf-eq-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 12px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 2.5px solid var(--bf-accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  margin-left: -7px;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+input[type="range"].bf-eq-slider:hover::-webkit-slider-thumb {
+  transform: scale(1.16);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--bf-accent) 26%, transparent);
+}
+
+input[type="range"].bf-eq-slider::-moz-range-track {
+  width: 6px;
+  border-radius: 9999px;
+  background: transparent;
+}
+
+input[type="range"].bf-eq-slider::-moz-range-thumb {
+  width: 20px;
+  height: 12px;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 2.5px solid var(--bf-accent);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+}
+
+/* Refined sleek scrollbars */
+.bf-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--bf-accent) 35%, transparent) transparent;
+}
+
+.bf-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.bf-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.bf-scroll::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--bf-accent) 32%, transparent);
+  border-radius: 9999px;
+}
+
+.bf-scroll::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--bf-accent) 55%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,109 +1,64 @@
-# 🎵 Beatflare Music Player
+# 🎵 Beatflare Music Player (Updated - 2.0.0)
 
-<img src="./images/art.png" width="150"/>
+<img src="./public/images/art.png" width="120" />
 
-A modern, sleek, and open-source music player built with love by [Bahasuru Nayanakantha](https://www.linkedin.com/in/bahasuru-nayanakantha/). Beatflare brings your favorite tracks to life with stylish UI, advanced features like Party Mode, a customizable equalizer, and seamless song management.
+A modern, sleek, and open-source music player built by [Bahasuru Nayanakantha](https://www.linkedin.com/in/bahasuru-nayanakantha/) — redesigned with **React 19 + TypeScript + Vite + Tailwind CSS + Framer Motion** in a responsive, Spotify-inspired workspace while preserving the original Beatflare theme palettes and full Web Audio API DSP suite.
 
+The original vanilla HTML/CSS/JS version (1.0.0) is preserved inside [`legacy/`](./legacy/).
 
-## 🖼️ Preview
+## ✨ Features
 
-### Player
-![image](https://github.com/user-attachments/assets/7c9ca073-01df-4119-a401-e902d00b1582)
+- **Spotify-Inspired Responsive Workspace**:
+  - **Desktop**: Full-viewport (`100dvh`) shell with left navigation & live queue sidebar, top quick-action bar, viewport-fitted views (`Home`, `Now Playing`, `Settings`, `About`), and persistent bottom transport bar
+  - **Mobile**: Safe-area-aware bottom navigation tabs, compact mobile transport/seek/volume bar, and responsive 10-band EQ and visualizer stage
+- **Picture-in-Picture (PiP) Floating Mini Player**:
+  - Uses the **Document Picture-in-Picture API** on supported browsers to pop out an interactive mini player (album art, live mini spectrum visualizer, seek bar, play/pause/prev/next, shuffle, repeat, and volume) that stays synced with your active theme
+  - **Auto Mini Player on Tab Switch**: Automatically pops out Picture-in-Picture when you switch to another browser tab while a song is playing (via Media Session `enterpictureinpicture` & visibility lifecycle, toggleable in **Settings → Themes & Vibe**) and returns cleanly when you come back
+  - Automatic **Canvas-to-Video Picture-in-Picture fallback** + **Media Session API** metadata & lockscreen/OS transport integration
+- **Instant Zero-Flash Preloader**: Inline HTML/CSS boot preloader renders on frame 0 before JavaScript executes and transitions smoothly into the ready app once IndexedDB hydration completes
+- **Queue & Playback Controls**:
+  - Play, pause, skip, shuffle, repeat, seek bar, marquee title, album art zoom modal, drag-and-drop import, folder import, search/filter, reorder up/down, remove/clear with confirmation, and IndexedDB persistence (`FileStorageDB`)
+  - Supports `.mp3`, `.wav`, `.ogg`, `.flac`, `.m4a`, and `.aac`, plus bundled offline NCS sample tracks with attribution modals
+- **6 Live HiDPI Audio Visualizers** (battery-aware, pauses when tab is hidden, plus fullscreen expand):
+  1. **Spectrum** — smooth rounded harmonic bars with peak-hold caps and reflection
+  2. **Radial Pulse** — bass-reactive circular corona with spinning center artwork
+  3. **Wave Rings** — 5 layered organic time-domain contour rings
+  4. **Fluid Wave** — dual silky Bezier oscilloscope with glowing aura
+  5. **Starfield** — beat-driven connected particle constellation
+  6. **Mirror Sky** — symmetrical synth horizon with bass-triggered sparks
+- **Audio Studio FX**: Playback speed (`0.3x`–`1.7x`), real-time Jungle pitch shifting (`-12` to `+12` semitones), **10-band graphic EQ** with live aligned SVG curve and presets (`Flat`, `Bass boost`, `Treble boost`, `Laptop`, `Portable speakers`, `TV`, `Custom`), Stereo balance, Low-Pass & High-Pass filters
+- **10 Color Themes + Dark Mode + Party Mode**: Ocean, Rustwood, Sunset Glow, Forest Green, Lavender Dreams, Neon Lights, Royal Gold, Pastel Paradise, Midnight Mystery, Retro Vibes, plus photosensitivity-warned Party Mode with beat-reactive colors and confetti
 
-### Settings
-![image](https://github.com/user-attachments/assets/018ade94-fe4b-4acd-9e4b-039a5b820d20)
+## ⌨️ Keyboard Shortcuts
 
-## 🚀 Features
+| Shortcut | Action |
+| --- | --- |
+| `Space` | Play / Pause |
+| `←` / `→` | Seek -5s / +5s |
+| `Shift + ←` / `→` | Previous / Next track |
+| `M` | Mute / Unmute |
+| `Esc` | Exit fullscreen visualizer |
 
-- ▶️ **Play, Pause, and Skip** tracks effortlessly  
-- 📂 **Supports multiple audio formats**  
-- 🌙 **Light & Dark Mode**  
-- 🎨 **Multiple Color Themes** to match your vibe  
-- 🎚️ **Customizable Equalizer & Audio Effects** for enhanced sound control  
-- 📃 **Effortless Song Management** for organizing your library  
-- 🔊 **Audio Visualizer** to watch the music come alive  
-- 🎉 **Surprise Party Mode!** for a fun
+## 🚀 Running Locally
 
-## 📦 Installation & Setup
+```bash
+npm install
+npm run dev
+```
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/bahasuru-naya/Beatflare-Music-Player.git
-2. **Navigate to the project folder**
-    ```bash
-   cd Beatflare-Music-Player    
-3. **Open `index.html` in your browser**
+Build and preview for production:
+
+```bash
+npm run build
+npm run preview
+```
 
 ## 🎶 Sample Music Attribution
 
-1. Song: Elektronomia - Energy [NCS Release] Music provided by NoCopyrightSounds
-   - Free Download/Stream: http://ncs.io/energy
-   - Watch: http://youtu.be/fzNMd3Tu1Zw
-
-2. Song: Elektronomia - Limitless [NCS Release] Music provided by NoCopyrightSounds
-   - Free Download/Stream: http://ncs.io/Limitless
-   - Watch: http://youtu.be/cNcy3J4x62M
-
-3. Song: LFZ - Popsicle [NCS Release] Music provided by NoCopyrightSounds
-   - Free Download/Stream: http://ncs.io/Popsicle
-   - Watch: http://youtu.be/K8DUjObr_tU
-
-## 🤝 Contributing
-Contributions are welcome and appreciated! Whether it’s a bug fix, a new feature, or an improvement to the UI, we’d love your help making Beatflare even better.
-
-- 🔧 Ways You Can Contribute
-- 🐛 Report or fix bugs
-- 🎨 Improve UI/UX design
-- 📦 Add support for new audio formats
-- 🛠️ Refactor code for performance
-- 🎶 Add music visualizer effects
-- 📜 Improve documentation
-- 🔒 Enhance accessibility or security
-- 🧪 Write test cases
-
-
-## 📤 How to Contribute
-1. **Fork this repository**
-2. **Create a new branch**
-   ```bash
-   git checkout -b feature/your-feature-name    
-  
-3. **Make your changes and commit**
-   ```bash
-   git commit -m "Add: brief description of your changes"
-  
-4. **Push to your fork**
-    ```bash
-    git push origin feature/your-feature-name  
-
-5. **Open a Pull Request**
-
-6. **Explain your changes in detail.**
-
-7. **Include screenshots if it’s a UI improvement.**
-
-8. **Wait for review & feedback!**
+1. **Elektronomia - Energy [NCS Release]** — http://ncs.io/energy | http://youtu.be/fzNMd3Tu1Zw
+2. **Elektronomia - Limitless [NCS Release]** — http://ncs.io/Limitless | http://youtu.be/cNcy3J4x62M
+3. **LFZ - Popsicle [NCS Release]** — http://ncs.io/Popsicle | http://youtu.be/K8DUjObr_tU
 
 ## 📄 License
-This project is licensed under the GNU General Public License v3.0.
-You are free to:
 
-- 🔁 Use this software for any purpose
-- 🛠 Modify it to suit your needs
-- 🧑‍🤝‍🧑 Share and distribute it
- - 📢 Contribute to it under the same license
-
-Note: Any changes you make and distribute must also be open-sourced under GPL-3.0.
-
-## 🌟 Show Some Love
-If you like this project, please consider giving it a ⭐ on GitHub. It helps the project grow and reach more users!
-
-## 📬 Feedback & Support
-Have questions, ideas, or feedback?
-We'd love to hear from you!
-
-- 🐛 **Found a bug?** [Create an issue](https://github.com/bahasuru-naya/Beatflare-Music-Player/issues)
-- 💡 **Have a feature request or idea?** Start a [discussion](https://github.com/bahasuru-naya/Beatflare-Music-Player/discussions)
-- 📧 **Prefer direct contact?** Reach out via [email](mailto:bahasuru_nayanakantha@hotmail.com)
-
-Let’s make music more beautiful together!
+Licensed under GNU General Public License v3.0. See [LICENSE](./LICENSE).
