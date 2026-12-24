@@ -1,9 +1,12 @@
 {
   "name": "beatflare-music-player",
+  "homepage": "https://bahasuru-naya.github.io/Beatflare-Music-Player",
   "private": true,
   "version": "2.0.0",
   "type": "module",
   "scripts": {
+    "predeploy": "npm run build",
+	  "deploy": "gh-pages -d dist",
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
@@ -21,6 +24,7 @@
     "@types/react": "^19.1.16",
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react": "^5.0.4",
+    "gh-pages": "^6.3.0",
     "tailwindcss": "^4.1.13",
     "typescript": "^5.9.2",
     "vite": "^7.1.7"
