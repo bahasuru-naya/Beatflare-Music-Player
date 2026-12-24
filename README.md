@@ -1,12 +1,19 @@
-# 🎵 Beatflare Music Player (Updated - 2.0.0)
+# Beatflare Music Player (Updated - 2.0.0)
 
 <img src="./public/images/art.png" width="120" />
 
 A modern, sleek, and open-source music player built by [Bahasuru Nayanakantha](https://www.linkedin.com/in/bahasuru-nayanakantha/) — redesigned with **React 19 + TypeScript + Vite + Tailwind CSS + Framer Motion** in a responsive, Spotify-inspired workspace while preserving the original Beatflare theme palettes and full Web Audio API DSP suite.
 
-The original vanilla HTML/CSS/JS version (1.0.0) is preserved inside [`legacy/`](./legacy/).
+<img width="1535" height="700" alt="image" src="https://github.com/user-attachments/assets/c4383304-bbc1-4798-9ce4-9ff4cccf710f" />
+<br><br>
+<img width="1533" height="696" alt="image" src="https://github.com/user-attachments/assets/6c873933-2710-4c9d-9370-d54c9c04c145" />
+<br><br>
+<img width="1535" height="695" alt="image" src="https://github.com/user-attachments/assets/38052196-71e7-4c4d-bdf3-381ca31bb662" />
+<br><br>
+<img width="1535" height="697" alt="image" src="https://github.com/user-attachments/assets/99d00fdc-17c2-452b-8f0e-861a05f8b568" />
+<br><br>
 
-## ✨ Features
+## Features
 
 - **Spotify-Inspired Responsive Workspace**:
   - **Desktop**: Full-viewport (`100dvh`) shell with left navigation & live queue sidebar, top quick-action bar, viewport-fitted views (`Home`, `Now Playing`, `Settings`, `About`), and persistent bottom transport bar
@@ -39,7 +46,7 @@ The original vanilla HTML/CSS/JS version (1.0.0) is preserved inside [`legacy/`]
 | `M` | Mute / Unmute |
 | `Esc` | Exit fullscreen visualizer |
 
-## 🚀 Running Locally
+##  Running Locally
 
 ```bash
 npm install
@@ -53,12 +60,15 @@ npm run build
 npm run preview
 ```
 
-## 🎶 Sample Music Attribution
+## Sample Music Attribution
 
 1. **Elektronomia - Energy [NCS Release]** — http://ncs.io/energy | http://youtu.be/fzNMd3Tu1Zw
 2. **Elektronomia - Limitless [NCS Release]** — http://ncs.io/Limitless | http://youtu.be/cNcy3J4x62M
 3. **LFZ - Popsicle [NCS Release]** — http://ncs.io/Popsicle | http://youtu.be/K8DUjObr_tU
 
-## 📄 License
+## Old version
+The original vanilla HTML/CSS/JS version (1.0.0) is preserved inside [`legacy/`](./legacy).
+
+## License
 
 Licensed under GNU General Public License v3.0. See [LICENSE](./LICENSE).
