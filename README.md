@@ -2,6 +2,12 @@
 
 <img src="./public/images/art.png" width="120" />
 
+## Live Demo
+
+Experience Beatflare Music Player here:
+
+[**Launch Beatflare Music Player →**](https://bahasuru-naya.github.io/Beatflare-Music-Player/)
+
 A modern, sleek, and open-source music player built by [Bahasuru Nayanakantha](https://www.linkedin.com/in/bahasuru-nayanakantha/) — redesigned with **React 19 + TypeScript + Vite + Tailwind CSS + Framer Motion** in a responsive, Spotify-inspired workspace while preserving the original Beatflare theme palettes and full Web Audio API DSP suite.
 
 <img width="1535" height="700" alt="image" src="https://github.com/user-attachments/assets/c4383304-bbc1-4798-9ce4-9ff4cccf710f" />
