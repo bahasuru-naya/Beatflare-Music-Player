@@ -51,7 +51,7 @@ export function TopBar({
           style={{ background: '#000' }}
         >
           <img
-            src="/images/art.png"
+            src={`${import.meta.env.BASE_URL}images/art.png`}
             alt=""
             className="h-6 w-6 object-cover"
           />

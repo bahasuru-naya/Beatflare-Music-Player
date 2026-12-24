@@ -164,7 +164,7 @@ export function HeroSection({
                 style={{ background: 'var(--bf-accent)' }}
               >
                 <img
-                  src="/images/logo.png"
+                  src={`${import.meta.env.BASE_URL}images/logo.png`}
                   alt="Beatflare logo"
                   className="h-6 w-6 object-contain xl:h-7 xl:w-7"
                 />

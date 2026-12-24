@@ -52,7 +52,7 @@ export function AboutSection() {
             style={{ borderColor: 'var(--bf-accent)' }}
           >
             <img
-              src="/images/logo.jpg"
+              src={`${import.meta.env.BASE_URL}images/logo.jpg`}
               alt="Bahasuru Nayanakantha"
               className="h-full w-full object-cover object-top"
             />
@@ -114,7 +114,7 @@ export function AboutSection() {
                 className="flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-0 bg-black p-2.5"
               >
                 <img
-                  src="/images/art.png"
+                  src={`${import.meta.env.BASE_URL}images/art.png`}
                   alt="Beatflare logo"
                   className="h-full w-full object-contain"
                 />

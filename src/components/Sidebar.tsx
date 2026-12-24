@@ -59,7 +59,7 @@ export function Sidebar({
             style={{ background: '#000' }}
           >
             <img
-              src="/images/art.png"
+              src={`${import.meta.env.BASE_URL}images/art.png`}
               alt=""
               className="h-7 w-7 object-cover"
             />

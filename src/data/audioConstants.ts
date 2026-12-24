@@ -46,7 +46,7 @@ export const SAMPLE_TRACKS: SampleTrack[] = [
     fileName: 'Elektronomia-Energy-Sample-Music.mp3',
     displayName: 'Energy',
     artist: 'Elektronomia',
-    url: '/sample-music/Elektronomia-Energy-Sample-Music.mp3',
+    url: `${import.meta.env.BASE_URL}sample-music/Elektronomia-Energy-Sample-Music.mp3`,
     attribution:
       'Song: Elektronomia - Energy [NCS Release]\nMusic provided by NoCopyrightSounds\nFree Download/Stream: http://ncs.io/energy\nWatch: http://youtu.be/fzNMd3Tu1Zw',
   },
@@ -54,7 +54,7 @@ export const SAMPLE_TRACKS: SampleTrack[] = [
     fileName: 'Elektronomia-Limitless-Sample-Music.mp3',
     displayName: 'Limitless',
     artist: 'Elektronomia',
-    url: '/sample-music/Elektronomia-Limitless-Sample-Music.mp3',
+    url: `${import.meta.env.BASE_URL}sample-music/Elektronomia-Limitless-Sample-Music.mp3`,
     attribution:
       'Song: Elektronomia - Limitless [NCS Release]\nMusic provided by NoCopyrightSounds\nFree Download/Stream: http://ncs.io/Limitless\nWatch: http://youtu.be/cNcy3J4x62M',
   },
@@ -62,7 +62,7 @@ export const SAMPLE_TRACKS: SampleTrack[] = [
     fileName: 'LFZ-Popsicle-Sample-Music.mp3',
     displayName: 'Popsicle',
     artist: 'LFZ',
-    url: '/sample-music/LFZ-Popsicle-Sample-Music.mp3',
+    url: `${import.meta.env.BASE_URL}sample-music/LFZ-Popsicle-Sample-Music.mp3`,
     attribution:
       'Song: LFZ - Popsicle [NCS Release]\nMusic provided by NoCopyrightSounds\nFree Download/Stream: http://ncs.io/Popsicle\nWatch: http://youtu.be/K8DUjObr_tU',
   },

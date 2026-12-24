@@ -47,7 +47,7 @@ import {
 } from './components/Modals';
 import type { VisualizerId } from './visualizers/renderers';
 
-const DEFAULT_ART = '/images/art.png';
+const DEFAULT_ART = `${import.meta.env.BASE_URL}images/art.png`;
 const VERSION_NOTICE_STORAGE_KEY = 'beatflare-notice-version';
 const MIN_STARTUP_DURATION_MS = 780;
 
