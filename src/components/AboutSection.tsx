@@ -11,6 +11,7 @@ import {
   Palette,
   PartyPopper,
   PictureInPicture2,
+  ShieldCheck,
   Sliders,
   Sparkles,
 } from 'lucide-react';
@@ -22,11 +23,15 @@ const FEATURES = [
   { icon: PictureInPicture2, text: 'Picture-in-Picture floating mini player' },
   { icon: Sliders, text: '10-band EQ, speed, pitch, pan & filters' },
   { icon: Sparkles, text: '6 live audio-reactive visualizers' },
-  { icon: ListMusic, text: 'Search, reorder & IndexedDB queue' },
-  { icon: PartyPopper, text: 'Audio-reactive Party Mode with confetti' },
+  { icon: ListMusic, text: '.beatflarelist & IndexedDB Saved Playlists' },
+  { icon: PartyPopper, text: 'Audio-reactive Party Mode with confetti (Experimental)' },
 ];
 
-export function AboutSection() {
+export function AboutSection({
+  onReviewAgreement,
+}: {
+  onReviewAgreement?: () => void;
+}) {
   return (
     <div className="bf-scroll flex h-full min-h-0 flex-col gap-2.5 overflow-y-auto pr-0.5">
       <div className="grid min-h-max flex-none gap-2.5 lg:min-h-0 lg:flex-1 lg:grid-cols-[0.88fr_1.12fr]">
@@ -167,20 +172,33 @@ export function AboutSection() {
             className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3.5"
             style={{ borderColor: 'var(--bf-border)' }}
           >
-            <a
-              href="https://github.com/bahasuru-naya/Beatflare-Music-Player"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-extrabold shadow-md transition-transform hover:-translate-y-0.5 hover:scale-[1.02] active:scale-95"
-              style={{
-                background: 'var(--bf-accent)',
-                color: 'var(--bf-accent-text)',
-              }}
-            >
-              <Github size={16} />
-              View on GitHub
-              <ExternalLink size={14} />
-            </a>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href="https://github.com/bahasuru-naya/Beatflare-Music-Player"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-extrabold shadow-md transition-transform hover:-translate-y-0.5 hover:scale-[1.02] active:scale-95"
+                style={{
+                  background: 'var(--bf-accent)',
+                  color: 'var(--bf-accent-text)',
+                }}
+              >
+                <Github size={16} />
+                View on GitHub
+                <ExternalLink size={14} />
+              </a>
+
+              {onReviewAgreement && (
+                <button
+                  type="button"
+                  onClick={onReviewAgreement}
+                  className="bf-subcard inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2.5 text-xs font-extrabold"
+                >
+                  <ShieldCheck size={14} style={{ color: 'var(--bf-accent)' }} />
+                  <span>Usage Agreement</span>
+                </button>
+              )}
+            </div>
             <span
               className="text-xs font-semibold"
               style={{ color: 'var(--bf-text-muted)' }}

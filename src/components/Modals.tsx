@@ -144,14 +144,14 @@ export function PartyWarningModal({
     <ModalShell
       open={open}
       onClose={onClose}
-      title="Party Mode Warning"
+      title="Party Mode Warning (Experimental)"
       icon={<PartyPopper size={20} />}
       accentColor="#e11d48"
       accentText="#ffffff"
     >
       <p className="mb-4 text-sm font-medium leading-relaxed" style={{ color: 'var(--bf-text-muted)' }}>
-        Party Mode rapidly shifts UI colors{' '}
-        <strong style={{ color: 'var(--bf-text)' }}>while music is playing</strong> and fires confetti bursts. This may cause discomfort for users sensitive to flashing colors or motion.
+        <strong style={{ color: 'var(--bf-text)' }}>Party Mode (Experimental)</strong> rapidly shifts UI colors{' '}
+        <strong style={{ color: 'var(--bf-text)' }}>while music is playing</strong> and fires confetti bursts. Visual timing and effects are still experimental and may cause discomfort for users sensitive to flashing colors or motion.
       </p>
       <a
         href="https://www.epilepsy.com/what-is-epilepsy/seizure-triggers/photosensitivity"

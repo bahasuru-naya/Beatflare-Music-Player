@@ -10,6 +10,12 @@ import {
   SUPPORTED_AUDIO_EXTENSIONS,
   type EqPresetName,
 } from './data/audioConstants';
+import {
+  isAgreementAcceptedForCurrentVersion,
+  readAgreementState,
+  saveAgreementDecision,
+  type AgreementState,
+} from './data/agreement';
 import { APP_VERSION } from './data/appInfo';
 import {
   DARK_THEME,
@@ -21,6 +27,22 @@ import {
 } from './data/themes';
 import { Jungle } from './utils/jungle';
 import { readTrackMetadata } from './utils/id3Parser';
+import { getUserFriendlyErrorMessage, logger } from './utils/logger';
+import {
+  parseBeatflareListFile,
+  saveBeatflareListToDisk,
+  type BeatflarePlaylistTrack,
+  type SavedPlaylistRecord,
+} from './utils/playlistFormat';
+import {
+  createSavedPlaylistRecord,
+  deleteSavedPlaylistFromDB,
+  getTrackBlobFromDB,
+  isDuplicateTrackInList,
+  loadSavedPlaylistsFromDB,
+  putSavedPlaylistToDB,
+  saveTrackBlobToDB,
+} from './utils/playlistStore';
 import {
   cleanSongTitle,
   expScaleFrequency,
@@ -33,9 +55,14 @@ import { TopBar } from './components/TopBar';
 import { PlayerBar } from './components/PlayerBar';
 import { HeroSection } from './components/HeroSection';
 import { PlayerSection, type PlaylistItem } from './components/PlayerSection';
+import { PlaylistsView } from './components/PlaylistsView';
+import { DiscoverView } from './components/DiscoverView';
+import type { DiscoveredAudioSource } from './services/webAudioDiscoveryService';
 import { SettingsSection, type SettingsTab } from './components/SettingsSection';
 import { AboutSection } from './components/AboutSection';
 import { PipMiniPlayer } from './components/PipMiniPlayer';
+import { AgreementModal } from './components/AgreementModal';
+import { AudioTrimmerModal, type TrimmedTrackPayload } from './components/AudioTrimmerModal';
 import {
   AlbumArtModal,
   ClearPlaylistModal,
@@ -93,6 +120,29 @@ function makePlaylistItem(file: File): PlaylistItem {
     file,
     displayName: cleanSongTitle(file.name),
   };
+}
+
+async function probeAudioDuration(file: Blob): Promise<number> {
+  return await new Promise<number>((resolve) => {
+    const url = URL.createObjectURL(file);
+    const probe = document.createElement('audio');
+    probe.preload = 'metadata';
+    const done = (val: number) => {
+      probe.removeAttribute('src');
+      URL.revokeObjectURL(url);
+      resolve(Number.isFinite(val) && val > 0 ? val : 0);
+    };
+    const timer = window.setTimeout(() => done(0), 2500);
+    probe.onloadedmetadata = () => {
+      window.clearTimeout(timer);
+      done(probe.duration || 0);
+    };
+    probe.onerror = () => {
+      window.clearTimeout(timer);
+      done(0);
+    };
+    probe.src = url;
+  });
 }
 
 export default function App() {
@@ -167,7 +217,26 @@ export default function App() {
     () => localStorage.getItem(VERSION_NOTICE_STORAGE_KEY) !== APP_VERSION
   );
 
-  // Modals
+  // Modals & Expansion Feature States
+  const [savedPlaylists, setSavedPlaylists] = useState<SavedPlaylistRecord[]>([]);
+  const [agreementState, setAgreementState] = useState<AgreementState | null>(() =>
+    readAgreementState()
+  );
+  const [agreementModalMode, setAgreementModalMode] = useState<'closed' | 'gate' | 'review'>(
+    'closed'
+  );
+  const [trimmerState, setTrimmerState] = useState<{
+    open: boolean;
+    file: File | null;
+    meta?: { title?: string; artist?: string; attribution?: string; license?: string };
+    defaultTarget?: {
+      kind: 'queue' | 'existing' | 'new';
+      playlistId?: string;
+      playlistName?: string;
+    };
+  }>({ open: false, file: null });
+  const [toastMsg, setToastMsg] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
+
   const [showArtModal, setShowArtModal] = useState(false);
   const [showPartyWarning, setShowPartyWarning] = useState(false);
   const [showClearModal, setShowClearModal] = useState(false);
@@ -427,15 +496,20 @@ export default function App() {
     [ensureAudioGraph, isMuted, loadArtwork, volume]
   );
 
-  // Hydrate playlist from IndexedDB
+  // Hydrate playlist and Saved Playlists library from IndexedDB
   useEffect(() => {
     let active = true;
     let bootTimeout: number | undefined;
     (async () => {
       try {
-        const savedFiles = await loadFilesFromIndexedDB();
+        const [savedFiles, storedPlaylists] = await Promise.all([
+          loadFilesFromIndexedDB(),
+          loadSavedPlaylistsFromDB(),
+        ]);
         if (!active) return;
         isHydratedRef.current = true;
+        setSavedPlaylists(storedPlaylists);
+
         if (savedFiles.length > 0) {
           const items = savedFiles.map(makePlaylistItem);
           setPlaylist(items);
@@ -455,6 +529,8 @@ export default function App() {
           void loadArtwork(items[safeIdx].file);
           setStatusPrefix('Paused:');
         }
+      } catch (err) {
+        logger.error('Hydration', 'Failed hydrating local storage', err);
       } finally {
         if (active) {
           const remaining = Math.max(
@@ -475,6 +551,32 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Global stability: catch unhandled rejections and window errors safely
+  useEffect(() => {
+    const onUnhandled = (e: PromiseRejectionEvent) => {
+      e.preventDefault();
+      const msg = getUserFriendlyErrorMessage(e.reason, 'An unexpected background error occurred.');
+      logger.error('UnhandledRejection', msg, e.reason);
+      setToastMsg({ type: 'error', text: msg });
+    };
+    const onRuntimeError = (e: ErrorEvent) => {
+      logger.error('GlobalError', e.message || 'Runtime exception', e.error);
+    };
+    window.addEventListener('unhandledrejection', onUnhandled);
+    window.addEventListener('error', onRuntimeError);
+    return () => {
+      window.removeEventListener('unhandledrejection', onUnhandled);
+      window.removeEventListener('error', onRuntimeError);
+    };
+  }, []);
+
+  // Auto-dismiss non-blocking toast messages
+  useEffect(() => {
+    if (!toastMsg) return;
+    const t = window.setTimeout(() => setToastMsg(null), 4200);
+    return () => window.clearTimeout(t);
+  }, [toastMsg]);
 
   useEffect(() => {
     if (!isHydratedRef.current) return;
@@ -958,6 +1060,511 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleToggleMute, handleTogglePlay, playTrackAt]);
 
+  const agreementAccepted = Boolean(
+    agreementState?.accepted && isAgreementAcceptedForCurrentVersion()
+  );
+
+  const handleNavigate = useCallback(
+    (view: ViewId) => {
+      if (view === 'discover' && !agreementAccepted && agreementState === null) {
+        setAgreementModalMode('gate');
+      }
+      setActiveView(view);
+    },
+    [agreementAccepted, agreementState]
+  );
+
+  const handleSaveCurrentQueueAsPlaylist = useCallback(
+    async (name: string, description: string) => {
+      const currentList = playlistRef.current;
+      if (currentList.length === 0) {
+        setErrorMsg('Your queue is empty. Add songs before saving a playlist.');
+        return;
+      }
+
+      setLoadingMsg('Saving playlist to library...');
+      try {
+        let coverArt: string | undefined;
+        const tracks: BeatflarePlaylistTrack[] = await Promise.all(
+          currentList.map(async (item, idx) => {
+            const [meta, dur] = await Promise.all([
+              readTrackMetadata(item.file),
+              probeAudioDuration(item.file),
+            ]);
+            if (!coverArt && meta.artworkUrl) {
+              coverArt = meta.artworkUrl;
+            }
+            const isSample = item.file.name in SAMPLE_ATTRIBUTION_MAP;
+            await saveTrackBlobToDB(item.file, item.file.name);
+            return {
+              id: item.id,
+              order: idx,
+              title: meta.title || cleanSongTitle(item.file.name),
+              artist: meta.artist,
+              album: meta.album,
+              duration: dur,
+              sourceType: isSample ? 'sample' : 'local-file',
+              sourceRef: item.file.name,
+              fileName: item.file.name,
+              mimeType: item.file.type || 'audio/mpeg',
+              fileSize: item.file.size,
+              attribution: isSample ? SAMPLE_ATTRIBUTION_MAP[item.file.name] : undefined,
+              addedAt: new Date().toISOString(),
+            };
+          })
+        );
+
+        const record = createSavedPlaylistRecord({
+          name,
+          description,
+          tracks,
+          artworkUrl: coverArt,
+          origin: 'app-library',
+        });
+
+        await putSavedPlaylistToDB(record);
+        setSavedPlaylists((prev) => [record, ...prev.filter((p) => p.id !== record.id)]);
+        setToastMsg({ type: 'info', text: `Saved "${record.name}" to your library.` });
+      } catch (err) {
+        const msg = getUserFriendlyErrorMessage(err, 'Failed saving playlist.');
+        logger.error('Playlists', msg, err);
+        setErrorMsg(msg);
+      } finally {
+        setLoadingMsg(null);
+      }
+    },
+    []
+  );
+
+  const handleImportPlaylistFile = useCallback(async (file: File) => {
+    setLoadingMsg('Validating .beatflarelist file...');
+    try {
+      const parsed = await parseBeatflareListFile(file);
+      const record: SavedPlaylistRecord = {
+        ...parsed,
+        id: `pl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        origin: 'imported-file',
+      };
+      await putSavedPlaylistToDB(record);
+      setSavedPlaylists((prev) => [record, ...prev]);
+      setToastMsg({
+        type: 'info',
+        text: `Imported "${record.name}" (${record.tracks.length} tracks).`,
+      });
+    } catch (err) {
+      const msg = getUserFriendlyErrorMessage(err, 'Invalid .beatflarelist file.');
+      logger.warn('PlaylistImport', msg, err);
+      setErrorMsg(msg);
+    } finally {
+      setLoadingMsg(null);
+    }
+  }, []);
+
+  const handleExportPlaylist = useCallback(
+    async (playlistRec: SavedPlaylistRecord) => {
+      try {
+        const existingNames = savedPlaylists
+          .map((p) => p.lastExportFileName)
+          .filter((n): n is string => Boolean(n));
+        const res = await saveBeatflareListToDisk(playlistRec, existingNames);
+        if (res.canceled) return;
+
+        const updated: SavedPlaylistRecord = {
+          ...playlistRec,
+          lastExportedAt: new Date().toISOString(),
+          lastExportFileName: res.fileName,
+        };
+        await putSavedPlaylistToDB(updated);
+        setSavedPlaylists((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        setToastMsg({
+          type: 'info',
+          text: `Exported "${res.fileName}" (${res.method === 'file-picker' ? 'chosen location' : 'downloads'}).`,
+        });
+      } catch (err) {
+        const msg = getUserFriendlyErrorMessage(err, 'Failed exporting .beatflarelist file.');
+        logger.error('PlaylistExport', msg, err);
+        setErrorMsg(msg);
+      }
+    },
+    [savedPlaylists]
+  );
+
+  const handlePlaySavedPlaylist = useCallback(
+    async (playlistId: string) => {
+      const target = savedPlaylists.find((p) => p.id === playlistId);
+      if (!target || target.tracks.length === 0) {
+        setErrorMsg('This saved playlist is empty.');
+        return;
+      }
+
+      setLoadingMsg(`Loading "${target.name}"...`);
+      try {
+        const resolvedFiles: File[] = [];
+        const missingTitles: string[] = [];
+
+        for (const tr of target.tracks) {
+          // 1. Check current queue match
+          const inQueue = playlistRef.current.find(
+            (q) => q.file.name === tr.fileName && (!tr.fileSize || q.file.size === tr.fileSize)
+          );
+          if (inQueue) {
+            resolvedFiles.push(inQueue.file);
+            continue;
+          }
+
+          // 2. Check IndexedDB cached blob
+          const cached = await getTrackBlobFromDB(tr.sourceRef, tr.fileSize);
+          if (cached) {
+            resolvedFiles.push(cached);
+            continue;
+          }
+
+          // 3. Bundled sample track
+          if (tr.sourceType === 'sample') {
+            const sampleMeta = SAMPLE_TRACKS.find((s) => s.fileName === tr.sourceRef);
+            if (sampleMeta) {
+              try {
+                const res = await fetch(sampleMeta.url);
+                if (res.ok) {
+                  const blob = await res.blob();
+                  resolvedFiles.push(
+                    new File([blob], sampleMeta.fileName, { type: blob.type || 'audio/mpeg' })
+                  );
+                  continue;
+                }
+              } catch {
+                // ignore and mark missing
+              }
+            }
+          }
+
+          missingTitles.push(tr.title);
+        }
+
+        if (resolvedFiles.length === 0) {
+          setErrorMsg(
+            `None of the audio files in "${target.name}" are stored locally in this browser. Import the audio files from your device to play them.`
+          );
+          return;
+        }
+
+        const nextItems = resolvedFiles.map(makePlaylistItem);
+        playlistRef.current = nextItems;
+        setPlaylist(nextItems);
+        setActiveView('player');
+        await playTrackAt(0, true);
+
+        if (missingTitles.length > 0) {
+          setToastMsg({
+            type: 'error',
+            text: `${missingTitles.length} external/local track(s) could not be resolved automatically and were skipped.`,
+          });
+        }
+      } catch (err) {
+        const msg = getUserFriendlyErrorMessage(err, 'Failed opening saved playlist.');
+        logger.error('PlaylistOpen', msg, err);
+        setErrorMsg(msg);
+      } finally {
+        setLoadingMsg(null);
+      }
+    },
+    [playTrackAt, savedPlaylists]
+  );
+
+  const handleRenamePlaylist = useCallback(
+    async (playlistId: string, newName: string, newDesc?: string) => {
+      const existing = savedPlaylists.find((p) => p.id === playlistId);
+      if (!existing) return;
+      const updated: SavedPlaylistRecord = {
+        ...existing,
+        name: newName,
+        description: newDesc || undefined,
+        updatedAt: new Date().toISOString(),
+      };
+      await putSavedPlaylistToDB(updated);
+      setSavedPlaylists((prev) => prev.map((p) => (p.id === playlistId ? updated : p)));
+      setToastMsg({ type: 'info', text: `Renamed playlist to "${newName}".` });
+    },
+    [savedPlaylists]
+  );
+
+  const handleUpdatePlaylistTracks = useCallback(
+    async (playlistId: string, updater: (prev: SavedPlaylistRecord) => SavedPlaylistRecord) => {
+      const existing = savedPlaylists.find((p) => p.id === playlistId);
+      if (!existing) return;
+      const updated = updater(existing);
+      await putSavedPlaylistToDB(updated);
+      setSavedPlaylists((prev) => prev.map((p) => (p.id === playlistId ? updated : p)));
+    },
+    [savedPlaylists]
+  );
+
+  const handleDeletePlaylist = useCallback(async (playlistId: string) => {
+    try {
+      await deleteSavedPlaylistFromDB(playlistId);
+      setSavedPlaylists((prev) => prev.filter((p) => p.id !== playlistId));
+      setToastMsg({ type: 'info', text: 'Playlist deleted from App Library.' });
+    } catch (err) {
+      setErrorMsg(getUserFriendlyErrorMessage(err, 'Failed deleting playlist.'));
+    }
+  }, []);
+
+  const handleAddCurrentQueueToPlaylist = useCallback(
+    async (playlistId: string): Promise<number> => {
+      const existing = savedPlaylists.find((p) => p.id === playlistId);
+      if (!existing) return 0;
+
+      let addedCount = 0;
+      const mergedTracks = [...existing.tracks];
+      for (const qItem of playlistRef.current) {
+        const candidate = {
+          sourceRef: qItem.file.name,
+          fileName: qItem.file.name,
+          fileSize: qItem.file.size,
+        };
+        if (isDuplicateTrackInList(mergedTracks, candidate)) continue;
+        const dur = await probeAudioDuration(qItem.file);
+        await saveTrackBlobToDB(qItem.file, qItem.file.name);
+        mergedTracks.push({
+          id: qItem.id,
+          order: mergedTracks.length,
+          title: cleanSongTitle(qItem.file.name),
+          duration: dur,
+          sourceType: qItem.file.name in SAMPLE_ATTRIBUTION_MAP ? 'sample' : 'local-file',
+          sourceRef: qItem.file.name,
+          fileName: qItem.file.name,
+          mimeType: qItem.file.type || 'audio/mpeg',
+          fileSize: qItem.file.size,
+          addedAt: new Date().toISOString(),
+        });
+        addedCount += 1;
+      }
+
+      const totalDuration = mergedTracks.reduce((s, tr) => s + (tr.duration || 0), 0);
+      const updated: SavedPlaylistRecord = {
+        ...existing,
+        updatedAt: new Date().toISOString(),
+        tracks: mergedTracks,
+        metadata: {
+          ...existing.metadata,
+          totalDuration,
+          trackCount: mergedTracks.length,
+        },
+      };
+      await putSavedPlaylistToDB(updated);
+      setSavedPlaylists((prev) => prev.map((p) => (p.id === playlistId ? updated : p)));
+      setToastMsg({
+        type: 'info',
+        text:
+          addedCount > 0
+            ? `Added ${addedCount} new track(s) to "${existing.name}".`
+            : `All queue tracks are already in "${existing.name}".`,
+      });
+      return addedCount;
+    },
+    [savedPlaylists]
+  );
+
+  const commitFileAndTrackToTarget = useCallback(
+    async (params: {
+      file: File;
+      trackMeta: BeatflarePlaylistTrack;
+      target:
+        | { kind: 'queue' }
+        | { kind: 'existing-playlist'; playlistId: string }
+        | { kind: 'new-playlist'; playlistName: string };
+    }) => {
+      const { file, trackMeta, target } = params;
+      await saveTrackBlobToDB(file, file.name);
+
+      if (target.kind === 'queue') {
+        const dup = playlistRef.current.some(
+          (item) =>
+            item.file.name.toLowerCase() === file.name.toLowerCase() &&
+            item.file.size === file.size
+        );
+        if (dup) {
+          setToastMsg({ type: 'info', text: `"${trackMeta.title}" is already in your queue.` });
+          return;
+        }
+        const item = makePlaylistItem(file);
+        const wasEmpty = playlistRef.current.length === 0;
+        const nextList = [...playlistRef.current, item];
+        playlistRef.current = nextList;
+        setPlaylist(nextList);
+        if (wasEmpty) {
+          await playTrackAt(0, true);
+        }
+        setActiveView('player');
+        setToastMsg({ type: 'info', text: `Added "${trackMeta.title}" to Play Queue.` });
+        return;
+      }
+
+      if (target.kind === 'existing-playlist') {
+        const plId = target.playlistId;
+        const existing = savedPlaylists.find((p) => p.id === plId);
+        if (!existing) throw new Error('Selected playlist no longer exists.');
+        if (isDuplicateTrackInList(existing.tracks, trackMeta)) {
+          setToastMsg({
+            type: 'info',
+            text: `"${trackMeta.title}" is already in "${existing.name}".`,
+          });
+          return;
+        }
+        const nextTracks = [
+          ...existing.tracks,
+          { ...trackMeta, order: existing.tracks.length },
+        ];
+        const totalDuration = nextTracks.reduce((s, tr) => s + (tr.duration || 0), 0);
+        const updated: SavedPlaylistRecord = {
+          ...existing,
+          updatedAt: new Date().toISOString(),
+          tracks: nextTracks,
+          metadata: {
+            ...existing.metadata,
+            totalDuration,
+            trackCount: nextTracks.length,
+          },
+        };
+        await putSavedPlaylistToDB(updated);
+        setSavedPlaylists((prev) => prev.map((p) => (p.id === plId ? updated : p)));
+        setToastMsg({ type: 'info', text: `Added "${trackMeta.title}" to "${existing.name}".` });
+        return;
+      }
+
+      const record = createSavedPlaylistRecord({
+        name: target.playlistName,
+        tracks: [trackMeta],
+        origin: 'app-library',
+      });
+      await putSavedPlaylistToDB(record);
+      setSavedPlaylists((prev) => [record, ...prev]);
+      setToastMsg({
+        type: 'info',
+        text: `Created playlist "${record.name}" with "${trackMeta.title}".`,
+      });
+    },
+    [playTrackAt, savedPlaylists]
+  );
+
+  const handleTrimAddResult = useCallback(
+    async (payload: TrimmedTrackPayload) => {
+      const trackMeta: BeatflarePlaylistTrack = {
+        id: `trim-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        order: 0,
+        title: payload.title,
+        artist: payload.artist,
+        duration: payload.duration,
+        sourceType: 'trimmed',
+        sourceRef: payload.file.name,
+        fileName: payload.file.name,
+        mimeType: payload.file.type || 'audio/wav',
+        fileSize: payload.file.size,
+        attribution: payload.attribution,
+        license: payload.license,
+        addedAt: new Date().toISOString(),
+      };
+      await commitFileAndTrackToTarget({
+        file: payload.file,
+        trackMeta,
+        target: payload.target,
+      });
+    },
+    [commitFileAndTrackToTarget]
+  );
+
+  const handleImportDiscoveredTrackToPlaylist = useCallback(
+    async (params: {
+      file: File;
+      source: DiscoveredAudioSource;
+      target: { kind: 'queue' } | { kind: 'existing-playlist'; playlistId: string };
+    }) => {
+      const { file, source, target } = params;
+      const [id3Meta, probedDuration] = await Promise.all([
+        readTrackMetadata(file).catch(() => null),
+        probeAudioDuration(file),
+      ]);
+      const title =
+        id3Meta?.title?.trim() ||
+        source.title ||
+        cleanSongTitle(file.name);
+      const artist =
+        id3Meta?.artist?.trim() ||
+        source.artist ||
+        'Unknown Artist';
+      const duration =
+        probedDuration > 0 ? Math.round(probedDuration) : source.durationSeconds ?? 0;
+
+      const trackMeta: BeatflarePlaylistTrack = {
+        id: `web-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        order: 0,
+        title,
+        artist,
+        duration,
+        sourceType: 'authorized-url',
+        sourceRef: source.audioUrl || source.sourcePageUrl,
+        fileName: file.name,
+        mimeType: file.type || 'audio/mpeg',
+        fileSize: file.size,
+        attribution: `Source: ${source.sourcePageUrl}`,
+        license: source.licenseName,
+        addedAt: new Date().toISOString(),
+      };
+
+      await commitFileAndTrackToTarget({
+        file,
+        trackMeta,
+        target,
+      });
+    },
+    [commitFileAndTrackToTarget]
+  );
+
+  const handleOpenTrimmerFromQueue = useCallback(
+    (file: File) => {
+      if (!agreementAccepted) {
+        setAgreementModalMode('gate');
+        return;
+      }
+      setTrimmerState({
+        open: true,
+        file,
+        meta: {
+          title: cleanSongTitle(file.name),
+          attribution: SAMPLE_ATTRIBUTION_MAP[file.name],
+        },
+      });
+    },
+    [agreementAccepted]
+  );
+
+  const handleSidebarNavigate = useCallback(
+    (view: ViewId) => {
+      handleNavigate(view);
+    },
+    [handleNavigate]
+  );
+
+  const handleAgreeContentTerms = useCallback(() => {
+    const saved = saveAgreementDecision(true);
+    setAgreementState(saved);
+    setAgreementModalMode('closed');
+    setToastMsg({
+      type: 'info',
+      text: 'Content Usage Agreement accepted. Discovery & authorized import are now enabled.',
+    });
+  }, []);
+
+  const handleDeclineContentTerms = useCallback(() => {
+    const saved = saveAgreementDecision(false);
+    setAgreementState(saved);
+    setAgreementModalMode('closed');
+    setToastMsg({
+      type: 'info',
+      text: 'External discovery & import remain disabled. Local playback continues normally.',
+    });
+  }, []);
+
   const currentTrack = currentIndex >= 0 ? playlist[currentIndex] : undefined;
   const currentTitle = currentTrack ? cleanSongTitle(currentTrack.file.name) : '';
 
@@ -1077,7 +1684,7 @@ export default function App() {
       <div className="flex min-h-0 flex-1 gap-2 p-2 pb-1.5 sm:gap-2.5 sm:p-2.5 sm:pb-2">
         <Sidebar
           activeView={activeView}
-          onNavigate={setActiveView}
+          onNavigate={handleSidebarNavigate}
           playlist={playlist}
           currentIndex={currentIndex}
           isPlaying={isPlaying}
@@ -1183,6 +1790,55 @@ export default function App() {
                         body: attr,
                       });
                     }}
+                    onSaveQueueAsPlaylist={() => setActiveView('playlists')}
+                    onTrimTrack={handleOpenTrimmerFromQueue}
+                  />
+                </motion.div>
+              )}
+
+              {activeView === 'playlists' && (
+                <motion.div
+                  key="view-playlists"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="h-full"
+                >
+                  <PlaylistsView
+                    playlists={savedPlaylists}
+                    activeQueueCount={playlist.length}
+                    onSaveCurrentQueue={handleSaveCurrentQueueAsPlaylist}
+                    onImportPlaylistFile={handleImportPlaylistFile}
+                    onPlayPlaylist={handlePlaySavedPlaylist}
+                    onExportPlaylist={handleExportPlaylist}
+                    onRenamePlaylist={handleRenamePlaylist}
+                    onUpdatePlaylistTracks={handleUpdatePlaylistTracks}
+                    onDeletePlaylist={handleDeletePlaylist}
+                    onAddCurrentQueueToPlaylist={handleAddCurrentQueueToPlaylist}
+                  />
+                </motion.div>
+              )}
+
+              {activeView === 'discover' && (
+                <motion.div
+                  key="view-discover"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                  className="h-full"
+                >
+                  <DiscoverView
+                    agreementAccepted={agreementAccepted}
+                    savedPlaylists={savedPlaylists}
+                    onRequestAgreement={() => setAgreementModalMode('gate')}
+                    onReviewAgreement={() => setAgreementModalMode('review')}
+                    onPauseLocalPlayer={handlePauseExplicit}
+                    onImportTrackToPlaylist={handleImportDiscoveredTrackToPlaylist}
+                    onOpenTrimmerWithFile={(file, meta, defaultTarget) =>
+                      setTrimmerState({ open: true, file, meta, defaultTarget })
+                    }
                   />
                 </motion.div>
               )}
@@ -1228,6 +1884,8 @@ export default function App() {
                     onToggleDarkMode={handleToggleDarkMode}
                     onTogglePartyMode={handleTogglePartyMode}
                     onSelectTheme={handleSelectTheme}
+                    agreementAccepted={agreementAccepted}
+                    onReviewAgreement={() => setAgreementModalMode('review')}
                   />
                 </motion.div>
               )}
@@ -1241,7 +1899,7 @@ export default function App() {
                   transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
                   className="h-full"
                 >
-                  <AboutSection />
+                  <AboutSection onReviewAgreement={() => setAgreementModalMode('review')} />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -1299,9 +1957,51 @@ export default function App() {
       />
 
       {/* Mobile Bottom Tab Navigation */}
-      <MobileBottomNav activeView={activeView} onNavigate={setActiveView} />
+      <MobileBottomNav activeView={activeView} onNavigate={handleSidebarNavigate} />
+
+      {/* Non-blocking status / error toast */}
+      <AnimatePresence>
+        {toastMsg && (
+          <motion.div
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            role="status"
+            className="bf-panel fixed top-16 left-1/2 z-[95] flex max-w-[90vw] -translate-x-1/2 items-center gap-2.5 rounded-full px-4 py-2 text-xs font-extrabold shadow-2xl"
+            style={{
+              borderColor: toastMsg.type === 'error' ? '#ef4444' : 'var(--bf-accent)',
+            }}
+          >
+            <span
+              className="h-2 w-2 shrink-0 rounded-full"
+              style={{
+                background: toastMsg.type === 'error' ? '#ef4444' : 'var(--bf-accent)',
+              }}
+            />
+            <span className="truncate">{toastMsg.text}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Modals */}
+      <AgreementModal
+        open={agreementModalMode !== 'closed'}
+        reviewOnly={agreementModalMode === 'review'}
+        existingState={agreementState}
+        onAgree={handleAgreeContentTerms}
+        onDecline={handleDeclineContentTerms}
+        onClose={() => setAgreementModalMode('closed')}
+      />
+
+      <AudioTrimmerModal
+        open={trimmerState.open}
+        sourceFile={trimmerState.file}
+        sourceMeta={trimmerState.meta}
+        defaultTarget={trimmerState.defaultTarget}
+        savedPlaylists={savedPlaylists}
+        onClose={() => setTrimmerState({ open: false, file: null })}
+        onAddResult={handleTrimAddResult}
+      />
       <AlbumArtModal
         open={showArtModal}
         onClose={() => setShowArtModal(false)}

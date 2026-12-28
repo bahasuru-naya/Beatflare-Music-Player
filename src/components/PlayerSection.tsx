@@ -9,6 +9,8 @@ import {
   Music,
   PictureInPicture2,
   Plus,
+  Save,
+  Scissors,
   Search,
   Sparkles,
   Trash2,
@@ -54,6 +56,8 @@ interface PlayerSectionProps {
   onOpenClearModal: () => void;
   onOpenArtModal: () => void;
   onShowAttribution: (fileName: string) => void;
+  onSaveQueueAsPlaylist?: () => void;
+  onTrimTrack?: (file: File) => void;
 }
 
 export function PlayerSection({
@@ -82,6 +86,8 @@ export function PlayerSection({
   onOpenClearModal,
   onOpenArtModal,
   onShowAttribution,
+  onSaveQueueAsPlaylist,
+  onTrimTrack,
 }: PlayerSectionProps) {
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -372,6 +378,19 @@ export function PlayerSection({
                 <span>Clear</span>
               </button>
 
+              {onSaveQueueAsPlaylist && (
+                <button
+                  type="button"
+                  disabled={!hasSongs}
+                  onClick={onSaveQueueAsPlaylist}
+                  title="Save queue to Saved Playlists"
+                  className="bf-subcard inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <Save size={13} />
+                  <span className="hidden sm:inline">Save List</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 disabled={!hasSongs}
@@ -477,7 +496,7 @@ export function PlayerSection({
                       exit={{ opacity: 0, x: -12 }}
                       transition={{ duration: 0.16 }}
                       onClick={() => onPlayIndex(idx)}
-                      className={`group flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 transition-colors ${
+                      className={`group flex cursor-pointer select-none items-center gap-2.5 rounded-xl px-2.5 py-2 transition-colors ${
                         blinkIndex === idx ? 'bf-blink' : ''
                       }`}
                       style={{
@@ -533,6 +552,20 @@ export function PlayerSection({
                             className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg opacity-75 transition-opacity hover:bg-[var(--bf-surface-hover)] hover:opacity-100"
                           >
                             <Info size={14} />
+                          </button>
+                        )}
+                        {onTrimTrack && (
+                          <button
+                            type="button"
+                            title="Trim track"
+                            aria-label={`Trim ${cleanSongTitle(item.file.name)}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onTrimTrack(item.file);
+                            }}
+                            className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg opacity-70 transition-opacity hover:bg-[var(--bf-surface-hover)] hover:opacity-100"
+                          >
+                            <Scissors size={13} />
                           </button>
                         )}
                         {!searchOpen && (

@@ -162,7 +162,7 @@ export function VisualizerPanel({
           className="flex items-center justify-between gap-2 border-b px-3 py-2.5"
           style={{ borderColor: 'var(--bf-border)' }}
         >
-          <div className="bf-scroll flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap ">
+          <div className="bf-scroll flex min-w-0 flex-1 flex-wrap items-center gap-1">
             {VISUALIZERS.map((viz) => {
               const isActive = viz.id === activeVisualizer;
               return (
@@ -170,7 +170,7 @@ export function VisualizerPanel({
                   key={viz.id}
                   type="button"
                   onClick={() => onChangeVisualizer(viz.id)}
-                  className="relative shrink-0 cursor-pointer whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold transition-colors"
+                  className="relative shrink-0 cursor-pointer whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-bold transition-colors"
                   style={{
                     color: isActive ? 'var(--bf-accent-text)' : 'var(--bf-text)',
                   }}

@@ -56,15 +56,55 @@
   body {
     background: var(--bf-shell);
     color: var(--bf-text);
+    caret-color: transparent;
     transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
       color 0.3s ease;
   }
 
+  input,
+  textarea,
+  select,
+  [contenteditable="true"] {
+    caret-color: auto;
+  }
+
   button,
+  [role="button"],
+  li[data-track-index],
+  li[data-track-index] *,
+  [data-playlist-item],
+  [data-playlist-item] * {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+    outline-color: var(--bf-accent);
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  button *,
+  [role="button"] * {
+    cursor: inherit;
+  }
+
   a,
   select,
   input[type="range"] {
     outline-color: var(--bf-accent);
+  }
+
+  a[href],
+  select:not(:disabled),
+  input[type="checkbox"],
+  input[type="radio"] {
+    cursor: pointer;
   }
 }
 

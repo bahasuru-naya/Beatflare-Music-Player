@@ -24,6 +24,14 @@ interface TopBarProps {
 const VIEW_META: Record<ViewId, { title: string; subtitle: string }> = {
   home: { title: 'Home', subtitle: 'Your personal music stage' },
   player: { title: 'Now Playing', subtitle: 'Live visualizers & interactive queue' },
+  playlists: {
+    title: 'Saved Playlists',
+    subtitle: 'Manage App Library & portable .beatflarelist files',
+  },
+  discover: {
+    title: 'Discover & Import',
+    subtitle: 'Internet audio search, source pages, MP3 import & audio trimmer',
+  },
   settings: { title: 'Settings', subtitle: 'Equalizer, filters, themes & Party Mode' },
   about: { title: 'About Beatflare', subtitle: 'Creator & open-source project details' },
 };

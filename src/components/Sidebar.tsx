@@ -1,5 +1,7 @@
 import { motion } from 'framer-motion';
 import {
+  Compass,
+  FolderHeart,
   Home,
   Library,
   Music2,
@@ -12,7 +14,7 @@ import {
 import { cleanSongTitle } from '../utils/storage';
 import type { PlaylistItem } from './PlayerSection';
 
-export type ViewId = 'home' | 'player' | 'settings' | 'about';
+export type ViewId = 'home' | 'player' | 'playlists' | 'discover' | 'settings' | 'about';
 
 interface SidebarProps {
   activeView: ViewId;
@@ -26,11 +28,13 @@ interface SidebarProps {
   onLoadSamples: () => void;
 }
 
-export const NAV_ITEMS: Array<{ id: ViewId; label: string; icon: typeof Home }> = [
-  { id: 'home', label: 'Home', icon: Home },
-  { id: 'player', label: 'Now Playing', icon: Music2 },
-  { id: 'settings', label: 'Settings', icon: Sliders },
-  { id: 'about', label: 'About', icon: User },
+export const NAV_ITEMS: Array<{ id: ViewId; label: string; mobileLabel: string; icon: typeof Home }> = [
+  { id: 'home', label: 'Home', mobileLabel: 'Home', icon: Home },
+  { id: 'player', label: 'Now Playing', mobileLabel: 'Player', icon: Music2 },
+  { id: 'playlists', label: 'Saved Playlists', mobileLabel: 'Playlists', icon: FolderHeart },
+  { id: 'discover', label: 'Discover & Trim', mobileLabel: 'Discover', icon: Compass },
+  { id: 'settings', label: 'Settings', mobileLabel: 'Settings', icon: Sliders },
+  { id: 'about', label: 'About', mobileLabel: 'About', icon: User },
 ];
 
 export function Sidebar({
@@ -233,28 +237,28 @@ export function MobileBottomNav({
   return (
     <nav
       aria-label="Mobile navigation"
-      className="bf-theme-transition grid grid-cols-4 border-t px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden"
+      className="bf-theme-transition grid grid-cols-6 border-t px-1 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] lg:hidden"
       style={{
         background: 'var(--bf-bar)',
         borderColor: 'rgba(255,255,255,0.1)',
         color: '#ffffff',
       }}
     >
-      {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
+      {NAV_ITEMS.map(({ id, mobileLabel, icon: Icon }) => {
         const active = activeView === id;
         return (
           <button
             key={id}
             type="button"
             onClick={() => onNavigate(id)}
-            className="flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold transition-opacity"
+            className="flex min-h-[40px] cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl py-1 text-[10px] font-bold transition-opacity"
             style={{
               opacity: active ? 1 : 0.65,
               color: active ? 'var(--bf-accent)' : '#ffffff',
             }}
           >
-            <Icon size={18} />
-            <span className="truncate">{label === 'Now Playing' ? 'Player' : label}</span>
+            <Icon size={17} />
+            <span className="truncate">{mobileLabel}</span>
           </button>
         );
       })}

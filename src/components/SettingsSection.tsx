@@ -9,6 +9,7 @@ import {
   PartyPopper,
   PictureInPicture2,
   RotateCcw,
+  ShieldCheck,
   SlidersHorizontal,
   Volume2,
   Waves,
@@ -56,6 +57,8 @@ interface SettingsSectionProps {
   onToggleDarkMode: () => void;
   onTogglePartyMode: () => void;
   onSelectTheme: (key: ThemeKey) => void;
+  onReviewAgreement?: () => void;
+  agreementAccepted?: boolean;
 }
 
 function ToggleRow({
@@ -63,6 +66,7 @@ function ToggleRow({
   disabled,
   onChange,
   label,
+  badge,
   description,
   icon,
 }: {
@@ -70,6 +74,7 @@ function ToggleRow({
   disabled?: boolean;
   onChange: () => void;
   label: string;
+  badge?: string;
   description: string;
   icon: React.ReactNode;
 }) {
@@ -86,7 +91,20 @@ function ToggleRow({
           {icon}
         </span>
         <div className="min-w-0">
-          <p className="truncate text-sm font-extrabold">{label}</p>
+          <div className="flex items-center gap-1.5">
+            <p className="truncate text-sm font-extrabold">{label}</p>
+            {badge && (
+              <span
+                className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide"
+                style={{
+                  background: 'var(--bf-badge-bg)',
+                  color: 'var(--bf-badge-text)',
+                }}
+              >
+                {badge}
+              </span>
+            )}
+          </div>
           <p
             className="truncate text-xs font-medium"
             style={{ color: 'var(--bf-text-muted)' }}
@@ -256,6 +274,8 @@ export function SettingsSection({
   onToggleDarkMode,
   onTogglePartyMode,
   onSelectTheme,
+  onReviewAgreement,
+  agreementAccepted,
 }: SettingsSectionProps) {
   const leftVol = 1 - stereoPan;
   const rightVol = 1 + stereoPan;
@@ -827,10 +847,36 @@ export function SettingsSection({
                 checked={partyMode}
                 onChange={onTogglePartyMode}
                 label="Party Mode"
-                description="Beat-reactive colors & confetti"
+                badge="Experimental"
+                description="Experimental beat-reactive colors & confetti"
                 icon={<PartyPopper size={16} />}
               />
             </div>
+
+            {onReviewAgreement && (
+              <div className="bf-panel bf-theme-transition flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-2.5">
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck size={16} style={{ color: 'var(--bf-accent)' }} />
+                  <div>
+                    <p className="text-xs font-extrabold">
+                      Content Usage & Copyright Agreement
+                    </p>
+                    <p className="text-[11px] font-semibold" style={{ color: 'var(--bf-text-muted)' }}>
+                      {agreementAccepted
+                        ? 'Accepted · External discovery & authorized import enabled'
+                        : 'Not accepted · External discovery & import disabled'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onReviewAgreement}
+                  className="bf-subcard cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-extrabold"
+                >
+                  Review Agreement
+                </button>
+              </div>
+            )}
 
             {/* 10 Color Themes Grid */}
             <div className="bf-panel bf-theme-transition flex min-h-max flex-none flex-col overflow-hidden rounded-2xl p-4 lg:min-h-0 lg:flex-1">

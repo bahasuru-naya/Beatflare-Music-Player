@@ -114,7 +114,7 @@ export function HeroSection({
             className="mt-1.5 max-w-lg text-xs font-medium leading-relaxed sm:text-[13px]"
             style={{ color: 'var(--bf-hero-muted)' }}
           >
-            Play local tracks privately with 6 live visualizers, a 10-band studio equalizer, real-time pitch & filter FX, 10 color themes, and Party Mode.
+            Play local tracks privately with 6 live visualizers, a 10-band studio equalizer, real-time pitch &amp; filter FX, 10 color themes, and Party Mode (Experimental).
           </p>
 
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2 sm:justify-start">
