@@ -120,7 +120,7 @@
 }
 
 .party-active .bf-theme-transition {
-  transition: background-color 0.2s linear, border-color 0.2s linear, color 0.18s linear;
+  transition: background-color 0.16s linear, color 0.16s linear;
 }
 
 /* Semantic Spotify-style panels */

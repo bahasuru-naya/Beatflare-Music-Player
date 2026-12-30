@@ -178,15 +178,22 @@ export function usePictureInPicture({
     };
   }, [onPlay, onPause, onPrev, onNext, onSeek]);
 
+  const syncThemeVars = useCallback(
+    (vars: ThemeVariables) => {
+      if (!pipWindow || pipWindow.closed) return;
+      const root = pipWindow.document.documentElement;
+      (Object.keys(vars) as Array<keyof ThemeVariables>).forEach((key) => {
+        const val = vars[key];
+        if (val) root.style.setProperty(key, val);
+      });
+    },
+    [pipWindow]
+  );
+
   // Keep Document PiP CSS variables synced live with theme / dark / party mode
   useEffect(() => {
-    if (!pipWindow || pipWindow.closed) return;
-    const root = pipWindow.document.documentElement;
-    (Object.keys(activeThemeVars) as Array<keyof ThemeVariables>).forEach((key) => {
-      const val = activeThemeVars[key];
-      if (val) root.style.setProperty(key, val);
-    });
-  }, [pipWindow, activeThemeVars]);
+    syncThemeVars(activeThemeVars);
+  }, [syncThemeVars, activeThemeVars]);
 
   const stopVideoPipResources = useCallback(() => {
     if (streamRef.current) {
@@ -572,5 +579,6 @@ export function usePictureInPicture({
     isPipSupported,
     togglePip,
     closePip,
+    syncThemeVars,
   };
 }

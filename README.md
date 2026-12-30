@@ -44,7 +44,7 @@ A modern, sleek, and open-source music player built by [Bahasuru Nayanakantha](h
 - **Two-Layer Copyright Agreement & Legal Consent** (`1.1.0`):
   - One-time gate **Content Usage and Copyright Agreement** (`1.1.0`, reviewable anytime in **Settings** or **About**; declining keeps local playback & Saved Playlists fully active while disabling external discovery/import)
   - Per-track **Verify Legal Status & Consent** dialog before every download, playlist import, or trim of external audio, keeping legal/license verification explicitly in the user's hands
-- **6 Live HiDPI Audio Visualizers** (battery-aware, pauses when tab is hidden, plus fullscreen expand):
+- **6 Live WebAssembly-Accelerated Visualizers** (adaptive DPR & frame-rate scaling, zero-`shadowBlur` glow sprites, pauses when tab is hidden, plus fullscreen expand):
   1. **Spectrum** — smooth rounded harmonic bars with peak-hold caps and reflection
   2. **Radial Pulse** — bass-reactive circular corona with spinning center artwork
   3. **Wave Rings** — 5 layered organic time-domain contour rings
@@ -52,7 +52,7 @@ A modern, sleek, and open-source music player built by [Bahasuru Nayanakantha](h
   5. **Starfield** — beat-driven connected particle constellation
   6. **Mirror Sky** — symmetrical synth horizon with bass-triggered sparks
 - **Audio Studio FX**: Playback speed (`0.3x`–`1.7x`), real-time Jungle pitch shifting (`-12` to `+12` semitones), **10-band graphic EQ** with live aligned SVG curve and presets (`Flat`, `Bass boost`, `Treble boost`, `Laptop`, `Portable speakers`, `TV`, `Custom`), Stereo balance, Low-Pass & High-Pass filters
-- **10 Color Themes + Dark Mode + Party Mode (Experimental)**: Ocean, Rustwood, Sunset Glow, Forest Green, Lavender Dreams, Neon Lights, Royal Gold, Pastel Paradise, Midnight Mystery, Retro Vibes, plus photosensitivity-warned **Party Mode *(Experimental)*** with beat-reactive theme cycling and confetti
+- **10 Color Themes + Dark Mode + WebAssembly Party Mode (Experimental)**: Ocean, Rustwood, Sunset Glow, Forest Green, Lavender Dreams, Neon Lights, Royal Gold, Pastel Paradise, Midnight Mystery, Retro Vibes, plus photosensitivity-warned **Party Mode *(Experimental)*** powered by a WebAssembly spectral-flux beat detector and WASM confetti physics without triggering main-thread React re-renders
 - **Stability & Centralized Logging**: Root React `ErrorBoundary`, global promise rejection/error handlers, automatic redaction of credentials/tokens in logs, and accessible non-blocking toast notifications
 
 ## ⌨️ Keyboard Shortcuts

@@ -1,3 +1,9 @@
+import {
+  getBeatflareWasm,
+  MAX_WASM_BARS,
+  MAX_WASM_PARTICLES,
+} from '../wasm/beatflareWasm';
+
 export type VisualizerId =
   | 'spectrum'
   | 'radial'
@@ -5,6 +11,8 @@ export type VisualizerId =
   | 'oscilloscope'
   | 'galaxy'
   | 'horizon';
+
+export type VisualizerQuality = 'high' | 'balanced';
 
 export interface VisualizerMeta {
   id: VisualizerId;
@@ -49,14 +57,13 @@ export const VISUALIZERS: VisualizerMeta[] = [
   },
 ];
 
-interface Particle {
+interface SparkParticle {
   x: number;
   y: number;
-  vx: number;
   vy: number;
+  life: number;
   size: number;
-  hueShift: number;
-  alpha: number;
+  hue: number;
 }
 
 export interface VisualizerState {
@@ -64,28 +71,56 @@ export interface VisualizerState {
   hue: number;
   time: number;
   bassSmooth: number;
-  particles: Particle[];
-  sparks: Array<{ x: number; y: number; vy: number; life: number; size: number; hue: number }>;
+  particleCount: number;
+  quality: VisualizerQuality;
+  sparks: SparkParticle[];
+  // Cached gradients / offscreen glow sprite to avoid per-frame allocations
+  glowSprite: HTMLCanvasElement | null;
+  cachedBg: { w: number; h: number; hueBucket: number; bassBucket: number; grad: CanvasGradient } | null;
+  cachedSpecGrad: {
+    baseLine: number;
+    maxH: number;
+    hueBucket: number;
+    tertiary: string;
+    grad: CanvasGradient;
+  } | null;
+  cachedHorizonGrad: {
+    cy: number;
+    maxHalfH: number;
+    hueBucket: number;
+    grad: CanvasGradient;
+  } | null;
 }
 
+const DEFAULT_PARTICLE_COUNT = 56;
+
 export function createVisualizerState(): VisualizerState {
-  const particles: Particle[] = Array.from({ length: 68 }, () => ({
-    x: Math.random(),
-    y: Math.random(),
-    vx: (Math.random() - 0.5) * 0.0014,
-    vy: (Math.random() - 0.5) * 0.0014,
-    size: 1.4 + Math.random() * 2.6,
-    hueShift: Math.random() * 140,
-    alpha: 0.35 + Math.random() * 0.65,
-  }));
+  const wasm = getBeatflareWasm();
+  const count = Math.min(DEFAULT_PARTICLE_COUNT, MAX_WASM_PARTICLES);
+  for (let i = 0; i < count; i++) {
+    const base = i * 8;
+    wasm.particlesView[base] = Math.random(); // x
+    wasm.particlesView[base + 1] = Math.random(); // y
+    wasm.particlesView[base + 2] = (Math.random() - 0.5) * 0.0014; // vx
+    wasm.particlesView[base + 3] = (Math.random() - 0.5) * 0.0014; // vy
+    wasm.particlesView[base + 4] = 1.4 + Math.random() * 2.4; // size
+    wasm.particlesView[base + 5] = Math.random() * 140; // hueShift
+    wasm.particlesView[base + 6] = 0.4 + Math.random() * 0.6; // alpha
+    wasm.particlesView[base + 7] = 0; // pad
+  }
 
   return {
-    peaks: new Array(64).fill(0),
+    peaks: new Array(MAX_WASM_BARS).fill(0),
     hue: 190,
     time: 0,
     bassSmooth: 0,
-    particles,
+    particleCount: count,
+    quality: 'high',
     sparks: [],
+    glowSprite: null,
+    cachedBg: null,
+    cachedSpecGrad: null,
+    cachedHorizonGrad: null,
   };
 }
 
@@ -104,16 +139,37 @@ export function readThemeAccents(): ThemeAccentColors {
   };
 }
 
+function getGlowSprite(state: VisualizerState): HTMLCanvasElement | null {
+  if (state.glowSprite) return state.glowSprite;
+  if (typeof document === 'undefined') return null;
+  const sprite = document.createElement('canvas');
+  sprite.width = 32;
+  sprite.height = 32;
+  const sctx = sprite.getContext('2d');
+  if (!sctx) return null;
+  const g = sctx.createRadialGradient(16, 16, 1, 16, 16, 16);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.28, 'rgba(255,255,255,0.65)');
+  g.addColorStop(0.6, 'rgba(255,255,255,0.16)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  sctx.fillStyle = g;
+  sctx.fillRect(0, 0, 32, 32);
+  state.glowSprite = sprite;
+  return sprite;
+}
+
 function fillIdleWave(freqData: Uint8Array, timeData: Uint8Array, t: number) {
-  for (let i = 0; i < freqData.length; i++) {
+  const fLen = freqData.length;
+  for (let i = 0; i < fLen; i++) {
     const wave =
       Math.sin(t * 1.4 + i * 0.17) * 0.5 +
       Math.sin(t * 0.9 - i * 0.09) * 0.3 +
       0.55;
-    const falloff = Math.max(0.18, 1 - i / (freqData.length * 1.15));
+    const falloff = Math.max(0.18, 1 - i / (fLen * 1.15));
     freqData[i] = Math.max(6, Math.min(82, wave * 48 * falloff));
   }
-  for (let i = 0; i < timeData.length; i++) {
+  const tLen = timeData.length;
+  for (let i = 0; i < tLen; i++) {
     const v =
       Math.sin(t * 1.8 + i * 0.08) * 14 +
       Math.cos(t * 1.1 + i * 0.03) * 8;
@@ -140,47 +196,61 @@ export function renderVisualizer(
     fillIdleWave(freqData, timeData, state.time);
   }
 
-  // Average bass energy (bins 0..10)
-  let bassSum = 0;
-  const bassCount = Math.min(10, freqData.length);
-  for (let i = 0; i < bassCount; i++) bassSum += freqData[i];
-  const bassNorm = bassSum / (bassCount * 255);
+  const wasm = getBeatflareWasm();
+  const freqCount = wasm.writeFreqData(freqData);
+  const bars = width < 480 ? 36 : 48;
+  const maxBarH = height * 0.6;
+  // Single pass in WebAssembly computes smoothed spectrum heights, peaks, and bass average
+  const bassNorm = wasm.computeSpectrum(freqCount, bars, maxBarH, 1.85, 10);
   state.bassSmooth += (bassNorm - state.bassSmooth) * 0.18;
 
-  // Deep atmospheric canvas backdrop
-  const bg = ctx.createRadialGradient(
-    width * 0.5,
-    height * 0.5,
-    Math.min(width, height) * 0.05,
-    width * 0.5,
-    height * 0.5,
-    Math.max(width, height) * 0.78
-  );
-  bg.addColorStop(0, `hsla(${state.hue}, 55%, ${12 + state.bassSmooth * 10}%, 1)`);
-  bg.addColorStop(0.55, '#090b12');
-  bg.addColorStop(1, '#040508');
-  ctx.fillStyle = bg;
+  // Cached atmospheric backdrop gradient (rebuilt only on size/hue/bass bucket change)
+  const hueBucket = Math.floor(state.hue / 4) * 4;
+  const bassBucket = Math.round(state.bassSmooth * 14);
+  if (
+    !state.cachedBg ||
+    state.cachedBg.w !== width ||
+    state.cachedBg.h !== height ||
+    state.cachedBg.hueBucket !== hueBucket ||
+    state.cachedBg.bassBucket !== bassBucket
+  ) {
+    const bg = ctx.createRadialGradient(
+      width * 0.5,
+      height * 0.5,
+      Math.min(width, height) * 0.05,
+      width * 0.5,
+      height * 0.5,
+      Math.max(width, height) * 0.78
+    );
+    bg.addColorStop(0, `hsla(${hueBucket}, 58%, ${12 + state.bassSmooth * 12}%, 1)`);
+    bg.addColorStop(0.55, '#090b12');
+    bg.addColorStop(1, '#040508');
+    state.cachedBg = { w: width, h: height, hueBucket, bassBucket, grad: bg };
+  }
+  ctx.fillStyle = state.cachedBg.grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle ambient vignette bloom driven by bass
-  if (state.bassSmooth > 0.08) {
-    const glow = ctx.createRadialGradient(
-      width * 0.5,
-      height * 0.5,
-      0,
-      width * 0.5,
-      height * 0.5,
-      Math.max(width, height) * (0.28 + state.bassSmooth * 0.32)
-    );
-    glow.addColorStop(0, `hsla(${(state.hue + 25) % 360}, 95%, 62%, ${state.bassSmooth * 0.22})`);
-    glow.addColorStop(1, 'rgba(0,0,0,0)');
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, width, height);
+  // Fast radial glow bloom on high quality using pre-rendered glow sprite (zero shadowBlur/gradient alloc)
+  if (state.quality === 'high' && state.bassSmooth > 0.12) {
+    const sprite = getGlowSprite(state);
+    if (sprite) {
+      const bloomR = Math.max(width, height) * (0.34 + state.bassSmooth * 0.3);
+      ctx.save();
+      ctx.globalAlpha = Math.min(0.24, state.bassSmooth * 0.25);
+      ctx.drawImage(
+        sprite,
+        width * 0.5 - bloomR,
+        height * 0.5 - bloomR,
+        bloomR * 2,
+        bloomR * 2
+      );
+      ctx.restore();
+    }
   }
 
   switch (id) {
     case 'spectrum':
-      drawSpectrum(ctx, width, height, freqData, state, accents);
+      drawSpectrum(ctx, width, height, bars, state, accents);
       break;
     case 'radial':
       drawRadialPulse(ctx, width, height, freqData, state, artworkImg, isPlaying);
@@ -200,7 +270,7 @@ export function renderVisualizer(
   }
 }
 
-function drawRoundedBar(
+function drawRoundedBarFast(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -208,7 +278,11 @@ function drawRoundedBar(
   h: number,
   r: number
 ) {
-  const radius = Math.min(r, w / 2, Math.abs(h) / 2);
+  if (w < 4 || Math.abs(h) < 4) {
+    ctx.fillRect(x, y, w, h);
+    return;
+  }
+  const radius = Math.min(r, w * 0.5, Math.abs(h) * 0.5);
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, radius);
   ctx.fill();
@@ -218,11 +292,11 @@ function drawSpectrum(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,
-  freqData: Uint8Array,
+  bars: number,
   state: VisualizerState,
   accents: ThemeAccentColors
 ) {
-  const bars = 48;
+  const wasm = getBeatflareWasm();
   const padX = Math.max(16, width * 0.05);
   const usableW = width - padX * 2;
   const step = usableW / bars;
@@ -230,52 +304,60 @@ function drawSpectrum(
   const baseLine = height * 0.77;
   const maxBarH = height * 0.6;
 
-  // Baseline subtle line
-  ctx.fillStyle = 'rgba(255,255,255,0.12)';
+  // Baseline hairline
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
   ctx.fillRect(padX, baseLine, usableW, 1.5);
 
-  const binScale = Math.floor(freqData.length * 0.78) / bars;
+  const hueBucket = Math.floor(state.hue / 4) * 4;
+  const tertiary = accents.tertiary || '#ffffff';
 
-  for (let i = 0; i < bars; i++) {
-    const binIdx = Math.min(freqData.length - 1, Math.floor(i * binScale));
-    const binIdxNext = Math.min(freqData.length - 1, binIdx + 1);
-    const val = (freqData[binIdx] + freqData[binIdxNext]) * 0.5;
-    const norm = Math.pow(val / 255, 1.08);
-    const barH = Math.max(5, norm * maxBarH);
-    const x = padX + i * step + (step - barW) * 0.5;
-
-    // Peak hold physics
-    if (barH > (state.peaks[i] ?? 0)) {
-      state.peaks[i] = barH;
-    } else {
-      state.peaks[i] = Math.max(barH, (state.peaks[i] ?? 0) - 1.6);
-    }
-
-    const barHue = (state.hue + (i / bars) * 140) % 360;
-    const grad = ctx.createLinearGradient(0, baseLine, 0, baseLine - barH);
-    grad.addColorStop(0, `hsla(${barHue}, 88%, 50%, 0.92)`);
-    grad.addColorStop(0.55, `hsla(${(barHue + 35) % 360}, 95%, 60%, 0.96)`);
-    grad.addColorStop(1, accents.tertiary || '#ffffff');
-
-    ctx.fillStyle = grad;
-    ctx.shadowColor = `hsla(${barHue}, 100%, 60%, 0.45)`;
-    ctx.shadowBlur = norm > 0.4 ? 10 : 0;
-    drawRoundedBar(ctx, x, baseLine - barH, barW, barH, barW * 0.5);
-
-    // Peak cap
-    ctx.shadowBlur = 0;
-    ctx.fillStyle = `hsla(${(barHue + 45) % 360}, 100%, 82%, 0.95)`;
-    drawRoundedBar(ctx, x, baseLine - state.peaks[i] - 5, barW, 3.2, 2);
-
-    // Reflection underneath
-    const reflH = Math.min(height - baseLine - 8, barH * 0.34);
-    const rGrad = ctx.createLinearGradient(0, baseLine + 3, 0, baseLine + 3 + reflH);
-    rGrad.addColorStop(0, `hsla(${barHue}, 90%, 60%, 0.28)`);
-    rGrad.addColorStop(1, `hsla(${barHue}, 90%, 60%, 0)`);
-    ctx.fillStyle = rGrad;
-    drawRoundedBar(ctx, x, baseLine + 3, barW, reflH, barW * 0.4);
+  if (
+    !state.cachedSpecGrad ||
+    state.cachedSpecGrad.baseLine !== baseLine ||
+    state.cachedSpecGrad.maxH !== maxBarH ||
+    state.cachedSpecGrad.hueBucket !== hueBucket ||
+    state.cachedSpecGrad.tertiary !== tertiary
+  ) {
+    const grad = ctx.createLinearGradient(0, baseLine, 0, baseLine - maxBarH);
+    grad.addColorStop(0, `hsla(${hueBucket}, 88%, 50%, 0.94)`);
+    grad.addColorStop(0.55, `hsla(${(hueBucket + 42) % 360}, 95%, 60%, 0.96)`);
+    grad.addColorStop(1, tertiary);
+    state.cachedSpecGrad = {
+      baseLine,
+      maxH: maxBarH,
+      hueBucket,
+      tertiary,
+      grad,
+    };
   }
-  ctx.shadowBlur = 0;
+
+  // Pass 1: Main spectrum bars using single shared vertical gradient (0 per-bar gradient allocs)
+  ctx.fillStyle = state.cachedSpecGrad.grad;
+  for (let i = 0; i < bars; i++) {
+    const barH = wasm.barsView[i];
+    const x = padX + i * step + (step - barW) * 0.5;
+    drawRoundedBarFast(ctx, x, baseLine - barH, barW, barH, barW * 0.45);
+  }
+
+  // Pass 2: Peak caps batched into one color style
+  ctx.fillStyle = `hsla(${(hueBucket + 55) % 360}, 100%, 84%, 0.95)`;
+  for (let i = 0; i < bars; i++) {
+    const x = padX + i * step + (step - barW) * 0.5;
+    const peakH = wasm.peaksView[i];
+    ctx.fillRect(x, baseLine - peakH - 5, barW, 3);
+  }
+
+  // Pass 3: Soft floor reflections (skip on balanced mode if very dense)
+  ctx.fillStyle = `hsla(${(hueBucket + 18) % 360}, 90%, 60%, 0.16)`;
+  const maxReflSpace = Math.max(0, height - baseLine - 8);
+  if (maxReflSpace > 4) {
+    for (let i = 0; i < bars; i++) {
+      const barH = wasm.barsView[i];
+      const x = padX + i * step + (step - barW) * 0.5;
+      const reflH = Math.min(maxReflSpace, barH * 0.3);
+      ctx.fillRect(x, baseLine + 3, barW, reflH);
+    }
+  }
 }
 
 function drawRadialPulse(
@@ -291,14 +373,14 @@ function drawRadialPulse(
   const cy = height * 0.5;
   const minDim = Math.min(width, height);
   const baseRadius = minDim * (0.21 + state.bassSmooth * 0.045);
-  const numSpokes = 72;
+  const numSpokes = state.quality === 'high' ? 72 : 56;
   const maxExt = minDim * 0.24;
 
   // Outer dashed orbit ring
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(state.time * 0.18);
-  ctx.strokeStyle = `hsla(${(state.hue + 40) % 360}, 85%, 70%, 0.2)`;
+  ctx.strokeStyle = `hsla(${(state.hue + 40) % 360}, 85%, 70%, 0.22)`;
   ctx.lineWidth = 1.5;
   ctx.setLineDash([4, 10]);
   ctx.beginPath();
@@ -307,39 +389,55 @@ function drawRadialPulse(
   ctx.setLineDash([]);
   ctx.restore();
 
-  // Radial frequency spokes (mirrored symmetrically)
-  for (let i = 0; i < numSpokes; i++) {
-    const mirrorIdx = i < numSpokes / 2 ? i : numSpokes - 1 - i;
-    const binIdx = Math.min(
-      freqData.length - 1,
-      Math.floor((mirrorIdx / (numSpokes / 2)) * freqData.length * 0.7)
-    );
-    const val = freqData[binIdx] / 255;
-    const ext = Math.max(4, Math.pow(val, 1.15) * maxExt);
-    const angle = (i / numSpokes) * Math.PI * 2 - Math.PI / 2 + state.time * 0.12;
+  // Radial frequency spokes without expensive shadowBlur
+  const lineW = Math.max(2.2, minDim * 0.0085);
+  const halfSpokes = numSpokes * 0.5;
+  const fLen = freqData.length;
+  const rotOffset = -Math.PI * 0.5 + state.time * 0.12;
+  ctx.lineCap = 'round';
 
-    const x1 = cx + Math.cos(angle) * (baseRadius + 5);
-    const y1 = cy + Math.sin(angle) * (baseRadius + 5);
-    const x2 = cx + Math.cos(angle) * (baseRadius + 5 + ext);
-    const y2 = cy + Math.sin(angle) * (baseRadius + 5 + ext);
+  for (let i = 0; i < numSpokes; i++) {
+    const mirrorIdx = i < halfSpokes ? i : numSpokes - 1 - i;
+    const binIdx = Math.min(fLen - 1, Math.floor((mirrorIdx / halfSpokes) * fLen * 0.7));
+    const val = freqData[binIdx] / 255;
+    const ext = Math.max(4, val * (0.76 + 0.24 * val) * maxExt);
+    const angle = (i / numSpokes) * Math.PI * 2 + rotOffset;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+
+    const x1 = cx + cos * (baseRadius + 5);
+    const y1 = cy + sin * (baseRadius + 5);
+    const x2 = cx + cos * (baseRadius + 5 + ext);
+    const y2 = cy + sin * (baseRadius + 5 + ext);
 
     const spokeHue = (state.hue + (i / numSpokes) * 180) % 360;
-    ctx.strokeStyle = `hsla(${spokeHue}, 98%, ${58 + val * 22}%, 0.92)`;
-    ctx.lineWidth = Math.max(2.2, minDim * 0.0085);
-    ctx.lineCap = 'round';
-    ctx.shadowColor = `hsla(${spokeHue}, 100%, 60%, ${val > 0.35 ? 0.55 : 0})`;
-    ctx.shadowBlur = val > 0.35 ? 8 : 0;
 
+    if (state.quality === 'high' && val > 0.45) {
+      ctx.strokeStyle = `hsla(${spokeHue}, 100%, 62%, 0.24)`;
+      ctx.lineWidth = lineW * 2.2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = `hsla(${spokeHue}, 98%, ${58 + val * 22}%, 0.94)`;
+    ctx.lineWidth = lineW;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
     ctx.stroke();
   }
-  ctx.shadowBlur = 0;
 
-  // Inner luminous ring
-  ctx.strokeStyle = `hsla(${state.hue}, 100%, 72%, 0.75)`;
-  ctx.lineWidth = 3;
+  // Inner luminous ring (dual stroke replaces shadowBlur)
+  ctx.strokeStyle = `hsla(${state.hue}, 100%, 72%, 0.28)`;
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.arc(cx, cy, baseRadius, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = `hsla(${state.hue}, 100%, 76%, 0.85)`;
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
   ctx.arc(cx, cy, baseRadius, 0, Math.PI * 2);
   ctx.stroke();
@@ -357,10 +455,7 @@ function drawRadialPulse(
     const d = (baseRadius - 5) * 2;
     ctx.drawImage(artworkImg, -d / 2, -d / 2, d, d);
   } else {
-    const cg = ctx.createLinearGradient(cx - baseRadius, cy - baseRadius, cx + baseRadius, cy + baseRadius);
-    cg.addColorStop(0, `hsla(${state.hue}, 90%, 55%, 0.9)`);
-    cg.addColorStop(1, `hsla(${(state.hue + 90) % 360}, 90%, 40%, 0.9)`);
-    ctx.fillStyle = cg;
+    ctx.fillStyle = `hsla(${state.hue}, 88%, 50%, 0.92)`;
     ctx.fillRect(cx - baseRadius, cy - baseRadius, baseRadius * 2, baseRadius * 2);
   }
   ctx.restore();
@@ -378,35 +473,39 @@ function drawWaveRings(
   const maxRadius = Math.min(cx, cy) * 0.74;
   const numCircles = 5;
   const radiusStep = maxRadius / numCircles;
-  const sampleCount = Math.min(128, timeData.length);
-  const sliceAngle = (Math.PI * 2) / (sampleCount * 2);
+  const sampleCount = Math.min(state.quality === 'high' ? 112 : 84, timeData.length);
+  const totalVerts = sampleCount * 2;
+  const sliceAngle = (Math.PI * 2) / totalVerts;
 
   for (let c = 0; c < numCircles; c++) {
     const baseR = radiusStep * (c + 0.95);
-    const angleOffset = ((Math.PI * 2) / numCircles) * c + state.time * (c % 2 === 0 ? 0.25 : -0.2);
+    const angleOffset =
+      ((Math.PI * 2) / numCircles) * c + state.time * (c % 2 === 0 ? 0.25 : -0.2);
     const ringHue = (state.hue + c * 52) % 360;
 
-    ctx.lineWidth = 2.4;
-    ctx.strokeStyle = `hsla(${ringHue}, 95%, ${64 + c * 3}%, ${0.88 - c * 0.08})`;
-    ctx.shadowColor = `hsla(${ringHue}, 100%, 60%, 0.5)`;
-    ctx.shadowBlur = 10;
     ctx.beginPath();
-
-    for (let i = 0; i < sampleCount * 2; i++) {
-      const idx = i < sampleCount ? i : sampleCount * 2 - 1 - i;
+    for (let i = 0; i < totalVerts; i++) {
+      const idx = i < sampleCount ? i : totalVerts - 1 - i;
       const amp = timeData[idx] / 128.0 - 1.0;
       const r = Math.max(8, baseR + amp * baseR * 0.55);
-      const angle = angleOffset + sliceAngle * i - Math.PI / 2;
+      const angle = angleOffset + sliceAngle * i - Math.PI * 0.5;
       const x = cx + Math.cos(angle) * r;
       const y = cy + Math.sin(angle) * r;
       if (i === 0) ctx.moveTo(x, y);
       else ctx.lineTo(x, y);
     }
-
     ctx.closePath();
+
+    if (state.quality === 'high') {
+      ctx.lineWidth = 6.5;
+      ctx.strokeStyle = `hsla(${ringHue}, 100%, 62%, 0.16)`;
+      ctx.stroke();
+    }
+
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = `hsla(${ringHue}, 95%, ${64 + c * 3}%, ${0.9 - c * 0.08})`;
     ctx.stroke();
   }
-  ctx.shadowBlur = 0;
 }
 
 function drawFluidOscilloscope(
@@ -431,10 +530,11 @@ function drawFluidOscilloscope(
   ctx.lineTo(width, cy);
   ctx.stroke();
 
-  const points = Math.min(128, timeData.length);
+  const points = Math.min(state.quality === 'high' ? 112 : 84, timeData.length);
   const stepX = width / (points - 1);
 
-  layers.forEach((layer) => {
+  for (let l = 0; l < layers.length; l++) {
+    const layer = layers[l];
     const hue = (state.hue + layer.hueDelta) % 360;
     ctx.beginPath();
 
@@ -444,7 +544,6 @@ function drawFluidOscilloscope(
     for (let i = 0; i < points; i++) {
       const idx = (i + layer.offset) % points;
       const v = (timeData[idx] - 128) / 128;
-      // Window envelope for smooth edges
       const env = Math.sin((i / (points - 1)) * Math.PI);
       const x = i * stepX;
       const y = cy + v * height * layer.amp * (0.25 + 0.75 * env);
@@ -452,35 +551,33 @@ function drawFluidOscilloscope(
       if (i === 0) {
         ctx.moveTo(x, y);
       } else {
-        const midX = (prevX + x) * 0.5;
-        const midY = (prevY + y) * 0.5;
-        ctx.quadraticCurveTo(prevX, prevY, midX, midY);
+        ctx.quadraticCurveTo(prevX, prevY, (prevX + x) * 0.5, (prevY + y) * 0.5);
       }
       prevX = x;
       prevY = y;
     }
 
     ctx.lineTo(width, cy);
+
+    // Soft additive aura without slow shadowBlur
+    if (state.quality === 'high') {
+      ctx.strokeStyle = `hsla(${hue}, 100%, 62%, ${layer.alpha * 0.22})`;
+      ctx.lineWidth = layer.lw * 3.1;
+      ctx.stroke();
+    }
+
     ctx.strokeStyle = `hsla(${hue}, 96%, 64%, ${layer.alpha})`;
     ctx.lineWidth = layer.lw;
-    ctx.shadowColor = `hsla(${hue}, 100%, 60%, 0.6)`;
-    ctx.shadowBlur = 14;
     ctx.stroke();
 
     if (layer.fill) {
       ctx.lineTo(width, height);
       ctx.lineTo(0, height);
       ctx.closePath();
-      const grad = ctx.createLinearGradient(0, cy - height * 0.3, 0, height);
-      grad.addColorStop(0, `hsla(${hue}, 90%, 58%, 0.24)`);
-      grad.addColorStop(0.55, `hsla(${(hue + 50) % 360}, 90%, 45%, 0.08)`);
-      grad.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = grad;
+      ctx.fillStyle = `hsla(${hue}, 90%, 54%, 0.14)`;
       ctx.fill();
     }
-  });
-  ctx.shadowBlur = 0;
+  }
 }
 
 function drawStarfield(
@@ -490,73 +587,76 @@ function drawStarfield(
   freqData: Uint8Array,
   state: VisualizerState
 ) {
+  const wasm = getBeatflareWasm();
+  const count = state.quality === 'high' ? state.particleCount : Math.min(38, state.particleCount);
   const speedBoost = 1 + state.bassSmooth * 4.2;
   const maxDist = Math.min(width, height) * 0.22;
+  const maxDistSq = maxDist * maxDist;
+
+  // Step positions & compute spatial distance culling inside WebAssembly linear memory!
+  const edgeCount = wasm.stepParticles(count, speedBoost, width, height, maxDistSq, 200);
+
   const cx = width * 0.5;
   const cy = height * 0.5;
-
-  // Center pulse core
-  const coreR = Math.min(width, height) * (0.09 + state.bassSmooth * 0.14);
-  const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, coreR * 1.9);
-  cg.addColorStop(0, `hsla(${state.hue}, 100%, 75%, ${0.42 + state.bassSmooth * 0.35})`);
-  cg.addColorStop(0.45, `hsla(${(state.hue + 45) % 360}, 95%, 55%, 0.18)`);
-  cg.addColorStop(1, 'rgba(0,0,0,0)');
-  ctx.fillStyle = cg;
-  ctx.beginPath();
-  ctx.arc(cx, cy, coreR * 1.9, 0, Math.PI * 2);
-  ctx.fill();
-
-  const positions: Array<{ x: number; y: number; hue: number; size: number; energy: number }> = [];
-
-  for (let i = 0; i < state.particles.length; i++) {
-    const p = state.particles[i];
-    const bin = freqData[i % Math.min(64, freqData.length)] / 255;
-
-    p.x += p.vx * speedBoost;
-    p.y += p.vy * speedBoost;
-
-    if (p.x < -0.05) p.x = 1.05;
-    if (p.x > 1.05) p.x = -0.05;
-    if (p.y < -0.05) p.y = 1.05;
-    if (p.y > 1.05) p.y = -0.05;
-
-    positions.push({
-      x: p.x * width,
-      y: p.y * height,
-      hue: (state.hue + p.hueShift) % 360,
-      size: p.size + bin * 4.5,
-      energy: bin,
-    });
+  const coreR = Math.min(width, height) * (0.1 + state.bassSmooth * 0.14);
+  const sprite = getGlowSprite(state);
+  if (sprite) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(0.65, 0.28 + state.bassSmooth * 0.35);
+    ctx.drawImage(sprite, cx - coreR * 1.8, cy - coreR * 1.8, coreR * 3.6, coreR * 3.6);
+    ctx.restore();
   }
 
-  // Constellation links
-  for (let i = 0; i < positions.length; i++) {
-    for (let j = i + 1; j < positions.length; j++) {
-      const dx = positions[i].x - positions[j].x;
-      const dy = positions[i].y - positions[j].y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < maxDist) {
-        const a = (1 - dist / maxDist) * (0.28 + state.bassSmooth * 0.35);
-        ctx.strokeStyle = `hsla(${positions[i].hue}, 90%, 70%, ${a})`;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(positions[i].x, positions[i].y);
-        ctx.lineTo(positions[j].x, positions[j].y);
-        ctx.stroke();
+  // Batch constellation edges into 3 opacity buckets (reduces ~200 stroke() calls down to <= 3)
+  const edges = wasm.edgesView;
+  const particles = wasm.particlesView;
+  const bassAlphaBoost = 0.24 + state.bassSmooth * 0.34;
+  ctx.lineWidth = 1;
+
+  for (let bucket = 0; bucket < 3; bucket++) {
+    const minT = bucket * 0.334;
+    const maxT = (bucket + 1) * 0.334 + 0.01;
+    const bucketAlpha = Math.min(0.75, (minT + 0.17) * bassAlphaBoost);
+    ctx.strokeStyle = `hsla(${(state.hue + bucket * 28) % 360}, 92%, 72%, ${bucketAlpha})`;
+    ctx.beginPath();
+
+    for (let e = 0; e < edgeCount; e++) {
+      const off = e * 3;
+      const t = edges[off + 2];
+      if (t >= minT && t < maxT) {
+        const iBase = (edges[off] | 0) * 8;
+        const jBase = (edges[off + 1] | 0) * 8;
+        ctx.moveTo(particles[iBase] * width, particles[iBase + 1] * height);
+        ctx.lineTo(particles[jBase] * width, particles[jBase + 1] * height);
       }
     }
+    ctx.stroke();
   }
 
-  // Glowing orbs
-  for (const pos of positions) {
-    ctx.fillStyle = `hsla(${pos.hue}, 100%, ${65 + pos.energy * 25}%, 0.92)`;
-    ctx.shadowColor = `hsla(${pos.hue}, 100%, 60%, 0.7)`;
-    ctx.shadowBlur = pos.energy > 0.3 ? 12 : 4;
+  // Draw glowing star orbs without shadowBlur (sprite halo + sharp dot)
+  const fMod = Math.min(64, freqData.length);
+  for (let i = 0; i < count; i++) {
+    const base = i * 8;
+    const x = particles[base] * width;
+    const y = particles[base + 1] * height;
+    const baseSize = particles[base + 4];
+    const hueShift = particles[base + 5];
+    const energy = freqData[i % fMod] / 255;
+    const radius = baseSize + energy * 4.2;
+    const orbHue = (state.hue + hueShift) % 360;
+
+    if (sprite && energy > 0.28) {
+      const glowD = radius * 3.8;
+      ctx.globalAlpha = 0.25 + energy * 0.35;
+      ctx.drawImage(sprite, x - glowD * 0.5, y - glowD * 0.5, glowD, glowD);
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.fillStyle = `hsla(${orbHue}, 100%, ${66 + energy * 24}%, 0.94)`;
     ctx.beginPath();
-    ctx.arc(pos.x, pos.y, pos.size, 0, Math.PI * 2);
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.shadowBlur = 0;
 }
 
 function drawMirrorHorizon(
@@ -568,7 +668,7 @@ function drawMirrorHorizon(
   isPlaying: boolean
 ) {
   const cy = height * 0.54;
-  const bars = 40;
+  const bars = width < 480 ? 32 : 40;
   const padX = Math.max(18, width * 0.06);
   const usableW = width - padX * 2;
   const step = usableW / bars;
@@ -576,15 +676,11 @@ function drawMirrorHorizon(
   const maxHalfH = height * 0.36;
 
   // Horizon beam
-  const beam = ctx.createLinearGradient(padX, cy, width - padX, cy);
-  beam.addColorStop(0, 'rgba(255,255,255,0)');
-  beam.addColorStop(0.5, `hsla(${state.hue}, 100%, 72%, ${0.5 + state.bassSmooth * 0.4})`);
-  beam.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = beam;
+  ctx.fillStyle = `hsla(${state.hue}, 100%, 74%, ${0.42 + state.bassSmooth * 0.38})`;
   ctx.fillRect(padX, cy - 1, usableW, 2);
 
-  // Spawn sparks on bass peaks
-  if (isPlaying && state.bassSmooth > 0.42 && state.sparks.length < 48) {
+  // Spawn sparks on bass peaks (capped to 40)
+  if (isPlaying && state.bassSmooth > 0.42 && state.sparks.length < 40) {
     state.sparks.push({
       x: padX + Math.random() * usableW,
       y: cy + (Math.random() - 0.5) * 24,
@@ -595,39 +691,47 @@ function drawMirrorHorizon(
     });
   }
 
-  for (let i = 0; i < bars; i++) {
-    // Symmetric center-out indexing so bass sits in the middle
-    const distFromCenter = Math.abs(i - (bars - 1) / 2) / ((bars - 1) / 2);
-    const binIdx = Math.min(freqData.length - 1, Math.floor(distFromCenter * freqData.length * 0.68));
-    const val = freqData[binIdx] / 255;
-    const h = Math.max(4, Math.pow(val, 1.05) * maxHalfH);
-    const x = padX + i * step + (step - barW) * 0.5;
-    const hue = (state.hue + distFromCenter * 125) % 360;
-
-    const grad = ctx.createLinearGradient(0, cy - h, 0, cy + h);
-    grad.addColorStop(0, `hsla(${(hue + 50) % 360}, 100%, 75%, 0.96)`);
-    grad.addColorStop(0.5, `hsla(${hue}, 96%, 56%, 0.95)`);
-    grad.addColorStop(1, `hsla(${(hue + 100) % 360}, 100%, 62%, 0.78)`);
-
-    ctx.fillStyle = grad;
-    ctx.shadowColor = `hsla(${hue}, 100%, 60%, 0.45)`;
-    ctx.shadowBlur = val > 0.35 ? 10 : 0;
-    drawRoundedBar(ctx, x, cy - h, barW, h * 2, barW * 0.5);
+  const hueBucket = Math.floor(state.hue / 4) * 4;
+  if (
+    !state.cachedHorizonGrad ||
+    state.cachedHorizonGrad.cy !== cy ||
+    state.cachedHorizonGrad.maxHalfH !== maxHalfH ||
+    state.cachedHorizonGrad.hueBucket !== hueBucket
+  ) {
+    const grad = ctx.createLinearGradient(0, cy - maxHalfH, 0, cy + maxHalfH);
+    grad.addColorStop(0, `hsla(${(hueBucket + 65) % 360}, 100%, 76%, 0.96)`);
+    grad.addColorStop(0.5, `hsla(${hueBucket}, 96%, 56%, 0.96)`);
+    grad.addColorStop(1, `hsla(${(hueBucket + 115) % 360}, 100%, 62%, 0.82)`);
+    state.cachedHorizonGrad = { cy, maxHalfH, hueBucket, grad };
   }
-  ctx.shadowBlur = 0;
 
-  // Update & draw sparks
-  for (let i = state.sparks.length - 1; i >= 0; i--) {
-    const s = state.sparks[i];
+  ctx.fillStyle = state.cachedHorizonGrad.grad;
+  const fLen = freqData.length;
+  for (let i = 0; i < bars; i++) {
+    const distFromCenter = Math.abs(i - (bars - 1) * 0.5) / ((bars - 1) * 0.5);
+    const binIdx = Math.min(fLen - 1, Math.floor(distFromCenter * fLen * 0.68));
+    const val = freqData[binIdx] / 255;
+    const h = Math.max(4, val * (0.8 + 0.2 * val) * maxHalfH);
+    const x = padX + i * step + (step - barW) * 0.5;
+    drawRoundedBarFast(ctx, x, cy - h, barW, h * 2, barW * 0.45);
+  }
+
+  // O(1) swap-remove spark update & draw
+  let idx = state.sparks.length - 1;
+  while (idx >= 0) {
+    const s = state.sparks[idx];
     s.y += s.vy;
-    s.life -= 0.018;
+    s.life -= 0.02;
     if (s.life <= 0) {
-      state.sparks.splice(i, 1);
-      continue;
+      const last = state.sparks.length - 1;
+      if (idx < last) state.sparks[idx] = state.sparks[last];
+      state.sparks.pop();
+    } else {
+      ctx.fillStyle = `hsla(${s.hue}, 100%, 78%, ${s.life})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size * s.life, 0, Math.PI * 2);
+      ctx.fill();
     }
-    ctx.fillStyle = `hsla(${s.hue}, 100%, 78%, ${s.life})`;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, s.size * s.life, 0, Math.PI * 2);
-    ctx.fill();
+    idx--;
   }
 }

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import confetti from 'canvas-confetti';
 import {
   EQ_BANDS,
   EQ_PRESETS,
@@ -20,7 +19,6 @@ import { APP_VERSION } from './data/appInfo';
 import {
   DARK_THEME,
   THEMES,
-  THEME_KEYS,
   applyThemeVariables,
   type ThemeKey,
   type ThemeVariables,
@@ -61,6 +59,7 @@ import type { DiscoveredAudioSource } from './services/webAudioDiscoveryService'
 import { SettingsSection, type SettingsTab } from './components/SettingsSection';
 import { AboutSection } from './components/AboutSection';
 import { PipMiniPlayer } from './components/PipMiniPlayer';
+import { PartyOverlay } from './components/PartyOverlay';
 import { AgreementModal } from './components/AgreementModal';
 import { AudioTrimmerModal, type TrimmedTrackPayload } from './components/AudioTrimmerModal';
 import {
@@ -299,7 +298,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [isBooting]);
 
-  // Party Mode rapid theme cycling + confetti
+  // Party Mode class & initial state management (animation & beat detection offloaded to WASM PartyOverlay)
   useEffect(() => {
     const root = document.documentElement;
     if (!partyMode) {
@@ -314,54 +313,9 @@ export default function App() {
       const pausedVars = THEMES[selectedTheme].vars;
       applyThemeVariables(pausedVars);
       setActiveThemeVars(pausedVars);
-      return () => {
-        root.classList.remove('party-active');
-      };
     }
 
-    let rafId = 0;
-    let lastThemeSwap = 0;
-    let lastConfetti = 0;
-    const freq = new Uint8Array(128);
-
-    const tick = (now: number) => {
-      if (document.hidden) {
-        rafId = requestAnimationFrame(tick);
-        return;
-      }
-      const analyser = analyserRef.current;
-      if (analyser) analyser.getByteFrequencyData(freq);
-      if (now - lastThemeSwap > 280) {
-        const avg = freq.reduce((a, b) => a + b, 0) / freq.length;
-        const idx = Math.floor(avg + now / 260) % THEME_KEYS.length;
-        const nextVars = THEMES[THEME_KEYS[idx]].vars;
-        applyThemeVariables(nextVars);
-        setActiveThemeVars(nextVars);
-        lastThemeSwap = now;
-      }
-      if (window.innerWidth > 480 && now - lastConfetti > 520) {
-        confetti({
-          particleCount: 2,
-          angle: 60,
-          spread: 65,
-          origin: { x: 0, y: 0.72 },
-          disableForReducedMotion: true,
-        });
-        confetti({
-          particleCount: 2,
-          angle: 120,
-          spread: 65,
-          origin: { x: 1, y: 0.72 },
-          disableForReducedMotion: true,
-        });
-        lastConfetti = now;
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
     return () => {
-      cancelAnimationFrame(rafId);
       root.classList.remove('party-active');
     };
   }, [partyMode, isPlaying, selectedTheme]);
@@ -1604,6 +1558,7 @@ export default function App() {
     isPipOpen,
     togglePip,
     closePip,
+    syncThemeVars,
   } = usePictureInPicture({
     currentTitle,
     statusText: statusPrefix.replace(':', ''),
@@ -2014,6 +1969,18 @@ export default function App() {
         open={showPartyWarning}
         onClose={() => setShowPartyWarning(false)}
         onConfirm={handleConfirmPartyMode}
+      />
+
+      <PartyOverlay
+        active={partyMode}
+        isPlaying={isPlaying}
+        analyserRef={analyserRef}
+        selectedTheme={selectedTheme}
+        onBeatThemeChange={(themeKey) => {
+          const nextVars = THEMES[themeKey].vars;
+          applyThemeVariables(nextVars);
+          syncThemeVars(nextVars);
+        }}
       />
 
       <ClearPlaylistModal

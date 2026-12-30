@@ -83,17 +83,28 @@ export function PipMiniPlayer({
     let rafId = 0;
     const freq = new Uint8Array(64);
     let phase = 0;
+    let lastDraw = 0;
+    let lastStyleRead = 0;
+    let accent = '#1db954';
 
-    const draw = () => {
+    const draw = (now: number) => {
+      if (!isPlaying && now - lastDraw < 42) {
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
+      lastDraw = now;
       phase += 0.04;
       const w = canvas.width;
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      const accent =
-        getComputedStyle(mountNode.ownerDocument.documentElement)
-          .getPropertyValue('--bf-accent')
-          .trim() || '#1db954';
+      if (now - lastStyleRead > 450) {
+        accent =
+          getComputedStyle(mountNode.ownerDocument.documentElement)
+            .getPropertyValue('--bf-accent')
+            .trim() || '#1db954';
+        lastStyleRead = now;
+      }
 
       const analyser = analyserRef.current;
       if (analyser && isPlaying) {
@@ -108,14 +119,12 @@ export function PipMiniPlayer({
       const gap = 3;
       const barW = (w - gap * (bars - 1)) / bars;
 
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = isPlaying ? 0.92 : 0.45;
       for (let i = 0; i < bars; i++) {
         const norm = (freq[i] || 0) / 255;
         const barH = Math.max(3, norm * h);
-        ctx.fillStyle = accent;
-        ctx.globalAlpha = isPlaying ? 0.92 : 0.45;
-        ctx.beginPath();
-        ctx.roundRect(i * (barW + gap), h - barH, barW, barH, 2);
-        ctx.fill();
+        ctx.fillRect(i * (barW + gap), h - barH, barW, barH);
       }
       ctx.globalAlpha = 1;
       rafId = requestAnimationFrame(draw);

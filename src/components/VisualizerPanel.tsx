@@ -60,18 +60,28 @@ export function VisualizerPanel({
     let timeData = new Uint8Array(128);
     let lastAccentRead = 0;
     let lastDraw = 0;
+    let lastFrameStart = 0;
+    let slowFrames = 0;
+    let fastFrames = 0;
+    let sizeW = 400;
+    let sizeH = 400;
     let accents = readThemeAccents();
 
     const resize = () => {
       const parent = canvas.parentElement;
       if (!parent) return;
       const rect = parent.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const maxDpr = rect.width < 640 ? 1.5 : 2;
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const w = Math.max(1, Math.floor(rect.width));
       const h = Math.max(1, Math.floor(rect.height));
-      if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-        canvas.width = Math.floor(w * dpr);
-        canvas.height = Math.floor(h * dpr);
+      sizeW = w;
+      sizeH = h;
+      const targetW = Math.floor(w * dpr);
+      const targetH = Math.floor(h * dpr);
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
         canvas.style.width = `${w}px`;
         canvas.style.height = `${h}px`;
       }
@@ -92,13 +102,26 @@ export function VisualizerPanel({
         rafId = requestAnimationFrame(draw);
         return;
       }
+      if (lastFrameStart > 0 && isPlaying) {
+        const dtMs = now - lastFrameStart;
+        if (dtMs > 24 && dtMs < 200) {
+          slowFrames++;
+          fastFrames = 0;
+          if (slowFrames >= 8 && stateRef.current.quality !== 'balanced') {
+            stateRef.current.quality = 'balanced';
+          }
+        } else if (dtMs < 18) {
+          fastFrames++;
+          slowFrames = 0;
+          if (fastFrames >= 30 && stateRef.current.quality !== 'high') {
+            stateRef.current.quality = 'high';
+          }
+        }
+      }
+      lastFrameStart = now;
       lastDraw = now;
 
-      const rect = canvas.getBoundingClientRect();
-      const w = rect.width || 400;
-      const h = rect.height || 400;
-
-      if (now - lastAccentRead > 350) {
+      if (now - lastAccentRead > 500) {
         accents = readThemeAccents();
         lastAccentRead = now;
       }
@@ -116,8 +139,8 @@ export function VisualizerPanel({
       renderVisualizer(
         activeVisualizer,
         ctx,
-        w,
-        h,
+        sizeW,
+        sizeH,
         freqData,
         timeData,
         isPlaying,
