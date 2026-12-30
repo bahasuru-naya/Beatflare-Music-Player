@@ -18,7 +18,7 @@
         padding: 0;
         height: 100%;
         width: 100%;
-        background: #050505;
+        background: #040405;
       }
 
       #bf-boot-preloader {
@@ -28,120 +28,230 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        padding: 1rem;
+        padding: 1.25rem;
         color: #ffffff;
         font-family: "Rethink Sans", system-ui, -apple-system, sans-serif;
-        background: radial-gradient(ellipse at 50% 42%, rgba(255, 255, 255, 0.08), transparent 48%), #050505;
+        background:
+          radial-gradient(circle at 50% 44%, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.025) 28%, transparent 60%),
+          linear-gradient(180deg, #09090b 0%, #020203 100%);
         opacity: 1;
-        transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.35s ease;
+        transform: scale(1);
+        transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+          transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+          visibility 0.36s ease;
+        will-change: opacity, transform;
+      }
+
+      #bf-boot-preloader::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background-image:
+          linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+        background-size: 42px 42px;
+        mask-image: radial-gradient(circle at 50% 48%, #000 18%, transparent 72%);
+        -webkit-mask-image: radial-gradient(circle at 50% 48%, #000 18%, transparent 72%);
       }
 
       #bf-boot-preloader.is-hiding {
         opacity: 0;
+        transform: scale(1.035);
         visibility: hidden;
         pointer-events: none;
       }
 
       .bf-boot-stack {
+        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
         text-align: center;
+        animation: bf-boot-enter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
       }
 
       .bf-boot-stage {
         position: relative;
-        width: 176px;
-        height: 176px;
+        width: 212px;
+        height: 212px;
         display: flex;
         align-items: center;
         justify-content: center;
+      }
+
+      .bf-boot-pulse {
+        position: absolute;
+        inset: 14px;
+        border-radius: 9999px;
+        border: 1px solid rgba(255, 255, 255, 0.35);
+        animation: bf-boot-sonar 2.2s cubic-bezier(0.2, 0.7, 0.2, 1) infinite;
       }
 
       .bf-boot-ring-outer {
         position: absolute;
         inset: 0;
         border-radius: 9999px;
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        border: 1.5px dashed rgba(255, 255, 255, 0.22);
+        animation: bf-boot-spin-rev 22s linear infinite;
       }
 
-      .bf-boot-ring-inner {
+      .bf-boot-ring-arc {
         position: absolute;
-        inset: 12px;
+        inset: 10px;
         border-radius: 9999px;
-        border: 1px solid rgba(255, 255, 255, 0.16);
+        border: 1.5px solid rgba(255, 255, 255, 0.1);
+        border-top-color: rgba(255, 255, 255, 0.9);
+        border-right-color: rgba(255, 255, 255, 0.4);
+        animation: bf-boot-spin 2.4s cubic-bezier(0.45, 0.15, 0.55, 0.85) infinite;
       }
 
       .bf-boot-vinyl {
         position: relative;
-        width: 128px;
-        height: 128px;
+        width: 152px;
+        height: 152px;
         border-radius: 9999px;
-        border: 1px solid rgba(255, 255, 255, 0.18);
-        background: radial-gradient(circle at center, #3f3f46 0%, #18181b 62%, #050505 100%);
-        box-shadow: 0 0 70px rgba(255, 255, 255, 0.1);
+        border: 1.5px solid rgba(255, 255, 255, 0.3);
+        background:
+          conic-gradient(
+            from 25deg,
+            rgba(255, 255, 255, 0.18) 0deg,
+            rgba(255, 255, 255, 0.02) 55deg,
+            rgba(255, 255, 255, 0.16) 175deg,
+            rgba(255, 255, 255, 0.02) 245deg,
+            rgba(255, 255, 255, 0.18) 360deg
+          ),
+          repeating-radial-gradient(
+            circle at center,
+            #111114 0px,
+            #111114 3px,
+            #1d1d22 4px,
+            #09090b 6px
+          );
+        box-shadow:
+          0 16px 46px rgba(0, 0, 0, 0.85),
+          0 0 60px rgba(255, 255, 255, 0.12);
         display: flex;
         align-items: center;
         justify-content: center;
-        animation: bf-boot-spin 10s linear infinite;
+        animation: bf-boot-spin 8.5s linear infinite;
       }
 
       .bf-boot-vinyl-groove {
         position: absolute;
-        inset: 12px;
+        inset: 14px;
         border-radius: 9999px;
-        border: 1px solid rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.14);
       }
 
       .bf-boot-label {
         position: relative;
-        width: 56px;
-        height: 56px;
+        width: 64px;
+        height: 64px;
         border-radius: 9999px;
-        border: 2px solid rgba(255, 255, 255, 0.72);
-        background: #000000;
-        box-shadow: 0 0 24px rgba(255, 255, 255, 0.16);
+        border: 2px solid #ffffff;
+        background: radial-gradient(circle at 35% 30%, #27272a 0%, #050505 72%);
+        box-shadow:
+          0 0 0 4px rgba(255, 255, 255, 0.12),
+          0 0 26px rgba(255, 255, 255, 0.28);
         display: flex;
         align-items: center;
         justify-content: center;
       }
 
       .bf-boot-label img {
-        width: 32px;
-        height: 32px;
+        width: 34px;
+        height: 34px;
         object-fit: contain;
+        filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.35));
       }
 
-      .bf-boot-bars {
-        position: absolute;
-        bottom: 4px;
-        height: 28px;
+      .bf-boot-eq-pill {
+        margin-top: 20px;
+        padding: 7px 14px;
+        border-radius: 9999px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.05);
+        backdrop-filter: blur(8px);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: 5px;
       }
 
       .bf-boot-bar {
-        width: 4px;
-        height: 20px;
+        width: 3.5px;
+        height: 18px;
         border-radius: 9999px;
-        background: #ffffff;
+        background: linear-gradient(180deg, #ffffff 0%, rgba(255, 255, 255, 0.5) 100%);
         transform-origin: center;
-        animation: bf-boot-wave 0.8s ease-in-out infinite;
+        animation: bf-boot-wave 0.78s ease-in-out infinite;
+      }
+
+      .bf-boot-brand {
+        margin: 18px 0 0;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
       }
 
       .bf-boot-title {
-        margin: 16px 0 0;
-        font-size: 1.5rem;
+        margin: 0;
+        font-size: 1.7rem;
         font-weight: 800;
-        letter-spacing: -0.025em;
+        letter-spacing: -0.03em;
+        background: linear-gradient(90deg, #a1a1aa 0%, #ffffff 48%, #d4d4d8 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+
+      .bf-boot-tag {
+        padding: 2px 7px;
+        border-radius: 9999px;
+        border: 1px solid rgba(255, 255, 255, 0.28);
+        font-size: 0.625rem;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: rgba(255, 255, 255, 0.86);
+        background: rgba(255, 255, 255, 0.08);
       }
 
       .bf-boot-sub {
-        margin: 4px 0 0;
-        font-size: 0.875rem;
+        margin: 6px 0 0;
+        font-size: 0.8125rem;
         font-weight: 600;
-        color: rgba(255, 255, 255, 0.65);
+        letter-spacing: 0.02em;
+        color: rgba(255, 255, 255, 0.62);
+      }
+
+      .bf-boot-progress-track {
+        margin-top: 14px;
+        width: 148px;
+        height: 2.5px;
+        border-radius: 9999px;
+        background: rgba(255, 255, 255, 0.14);
+        overflow: hidden;
+      }
+
+      .bf-boot-progress-bar {
+        width: 48%;
+        height: 100%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, rgba(255, 255, 255, 0.2), #ffffff, rgba(255, 255, 255, 0.2));
+        animation: bf-boot-slide 1.15s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      }
+
+      @keyframes bf-boot-enter {
+        from {
+          opacity: 0;
+          transform: translateY(8px) scale(0.97);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
       }
 
       @keyframes bf-boot-spin {
@@ -149,49 +259,85 @@
         to { transform: rotate(360deg); }
       }
 
+      @keyframes bf-boot-spin-rev {
+        from { transform: rotate(360deg); }
+        to { transform: rotate(0deg); }
+      }
+
+      @keyframes bf-boot-sonar {
+        0% {
+          transform: scale(0.88);
+          opacity: 0.55;
+        }
+        100% {
+          transform: scale(1.18);
+          opacity: 0;
+        }
+      }
+
       @keyframes bf-boot-wave {
-        0%, 100% { transform: scaleY(0.35); }
-        50% { transform: scaleY(1); }
+        0%, 100% { transform: scaleY(0.3); opacity: 0.55; }
+        50% { transform: scaleY(1); opacity: 1; }
+      }
+
+      @keyframes bf-boot-slide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(220%); }
       }
 
       @media (prefers-reduced-motion: reduce) {
         .bf-boot-vinyl,
-        .bf-boot-bar {
+        .bf-boot-ring-outer,
+        .bf-boot-ring-arc,
+        .bf-boot-pulse,
+        .bf-boot-bar,
+        .bf-boot-progress-bar {
           animation: none !important;
         }
       }
     </style>
-    <script type="module" crossorigin src="/Beatflare-Music-Player/assets/index-D7WH_tPt.js"></script>
+    <script type="module" crossorigin src="/Beatflare-Music-Player/assets/index-xMLpuKx-.js"></script>
     <link rel="modulepreload" crossorigin href="/Beatflare-Music-Player/assets/vendor-motion-BW4Tikc3.js">
     <link rel="modulepreload" crossorigin href="/Beatflare-Music-Player/assets/vendor-react-DnpvwwP_.js">
-    <link rel="modulepreload" crossorigin href="/Beatflare-Music-Player/assets/vendor-icons-CWEjMzK3.js">
-    <link rel="stylesheet" crossorigin href="/Beatflare-Music-Player/assets/index-BYnyFplq.css">
+    <link rel="modulepreload" crossorigin href="/Beatflare-Music-Player/assets/vendor-icons-Bul7VUCV.js">
+    <link rel="stylesheet" crossorigin href="/Beatflare-Music-Player/assets/index-DNBpNZvb.css">
   </head>
   <body>
     <!-- Instant zero-flash preloader painted before JS executes -->
     <div id="bf-boot-preloader" role="status" aria-label="Loading Beatflare Music Player">
       <div class="bf-boot-stack">
         <div class="bf-boot-stage">
-          <span class="bf-boot-ring-outer"></span>
-          <span class="bf-boot-ring-inner"></span>
+          <span class="bf-boot-pulse" aria-hidden="true"></span>
+          <span class="bf-boot-ring-outer" aria-hidden="true"></span>
+          <span class="bf-boot-ring-arc" aria-hidden="true"></span>
           <div class="bf-boot-vinyl">
             <span class="bf-boot-vinyl-groove"></span>
             <span class="bf-boot-label">
               <img src="/Beatflare-Music-Player/images/logo.png" alt="" />
             </span>
           </div>
-          <div class="bf-boot-bars" aria-hidden="true">
-            <span class="bf-boot-bar" style="animation-delay: 0s"></span>
-            <span class="bf-boot-bar" style="animation-delay: 0.09s"></span>
-            <span class="bf-boot-bar" style="animation-delay: 0.18s"></span>
-            <span class="bf-boot-bar" style="animation-delay: 0.27s"></span>
-            <span class="bf-boot-bar" style="animation-delay: 0.36s"></span>
-            <span class="bf-boot-bar" style="animation-delay: 0.45s"></span>
-            <span class="bf-boot-bar" style="animation-delay: 0.54s"></span>
-          </div>
         </div>
-        <p class="bf-boot-title">Beatflare</p>
-        <p class="bf-boot-sub">Setting your music stage</p>
+
+        <div class="bf-boot-eq-pill" aria-hidden="true">
+          <span class="bf-boot-bar" style="animation-delay: 0s"></span>
+          <span class="bf-boot-bar" style="animation-delay: 0.08s"></span>
+          <span class="bf-boot-bar" style="animation-delay: 0.16s"></span>
+          <span class="bf-boot-bar" style="animation-delay: 0.24s"></span>
+          <span class="bf-boot-bar" style="animation-delay: 0.32s"></span>
+          <span class="bf-boot-bar" style="animation-delay: 0.24s"></span>
+          <span class="bf-boot-bar" style="animation-delay: 0.16s"></span>
+          <span class="bf-boot-bar" style="animation-delay: 0.08s"></span>
+          <span class="bf-boot-bar" style="animation-delay: 0s"></span>
+        </div>
+
+        <div class="bf-boot-brand">
+          <p class="bf-boot-title">Beatflare</p>
+          <span class="bf-boot-tag">Studio</span>
+        </div>
+        <p class="bf-boot-sub">Tuning your monochrome sound stage</p>
+        <div class="bf-boot-progress-track" aria-hidden="true">
+          <div class="bf-boot-progress-bar"></div>
+        </div>
       </div>
     </div>
 
